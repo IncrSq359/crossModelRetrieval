@@ -69,7 +69,7 @@ def _write_one(json_path: Path, csv_path: Path, split: str) -> tuple:
         writer = csv.DictWriter(f, fieldnames=["filename", "img_id", "id", "caption"])
         writer.writeheader()
         for ann in annotations:
-            img_id = ann["img_id"]
+            img_id = ann["image_id"]
             writer.writerow({
                 "filename": str(img_id).zfill(12) + ".jpg",
                 "img_id": img_id,
