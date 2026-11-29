@@ -1,4 +1,4 @@
-from .COCO_dataset import (
+from .dataset import (
     CreateDataset,
     BatchSampler,
     ImageListDataset,
