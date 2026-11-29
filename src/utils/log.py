@@ -42,3 +42,21 @@ def write_train_log(
     for key, value in recalls.items():
         content += f"{key}: {value:.4f}\n"
     return write_log(name, DATA_STORE, content)
+
+class _Tee:
+    """把 stdout/stderr 同时写到控制台和日志文件。"""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, data):
+        for s in self.streams:
+            s.write(data)
+        return len(data)
+
+    def flush(self):
+        for s in self.streams:
+            s.flush()
+
+    def isatty(self):
+        return False

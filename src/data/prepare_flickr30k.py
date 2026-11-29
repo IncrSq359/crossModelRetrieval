@@ -53,7 +53,7 @@ from huggingface_hub import hf_hub_download  # HuggingFace 官方下载工具（
 # 路径常量：以本文件位置（src/prepare_flickr30k.py）反推项目根目录，
 # 这样无论从哪个目录运行脚本，路径都不会错。
 # ---------------------------------------------------------------------
-PROJECT_ROOT = Path(__file__).resolve().parents[1]          # 项目根目录
+PROJECT_ROOT = Path(__file__).resolve().parents[2]          # 项目根目录
 RAW_DIR = PROJECT_ROOT / "data" / "raw" / "flickr30k"       # 原始下载物目录
 IMAGES_DIR = RAW_DIR / "flickr30k-images"                   # 解压后的图片目录
 RAW_CSV = RAW_DIR / "flickr_annotations_30k.csv"            # 官方标注 CSV

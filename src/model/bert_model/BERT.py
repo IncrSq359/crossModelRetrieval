@@ -1,5 +1,9 @@
-from utils.transformer_encoder import transformer_encoder as encoder
-from utils.embedding import embedding
+try:  # python -m src.train（src 是包）
+    from ...utils.transformer_encoder import transformer_encoder as encoder
+    from ...utils.embedding import embedding
+except ImportError:  # python src/xxx.py（src 在 sys.path 上，utils 是顶层包）
+    from utils.transformer_encoder import transformer_encoder as encoder
+    from utils.embedding import embedding
 import torch
 from torch import nn, Tensor
 

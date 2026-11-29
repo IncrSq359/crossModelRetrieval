@@ -2,7 +2,11 @@ import torch
 from torch import nn
 from torch import Tensor
 import torch.nn.functional as F
-from utils.layer_normalize import layer_norm
+
+try:  # python -m src.train（src 是包）
+    from ..utils.layer_normalize import layer_norm
+except ImportError:  # python src/xxx.py（src 在 sys.path 上，utils 是顶层包）
+    from utils.layer_normalize import layer_norm
 
 
 class Block(nn.Module):
