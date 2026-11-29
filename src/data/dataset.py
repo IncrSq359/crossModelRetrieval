@@ -162,7 +162,7 @@ def train_transform(scale_min=0.6, flipP=0.5):
         transforms.RandomResizedCrop(224, scale=(scale_min, 1.0)),
         transforms.RandomHorizontalFlip(flipP),
         transforms.ToTensor(),
-        transforms.Normalize(men=IMAGENET_MEAN, std=IMAGENET_STD)
+        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
     ])
     
 def val_transform():

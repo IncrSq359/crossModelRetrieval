@@ -43,34 +43,7 @@ def pick_amp(choice: str, device: torch.device):
         return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return {"bf16": torch.bfloat16, "fp16": torch.float16}[choice]
 
-def check_inputs(args):
-    """开跑前把缺失的输入一次性列全。
 
-    data/raw/ 与 data/annotations/ 里的大文件都在 .gitignore 中，
-    换机器/上云时必须单独上传或下载，否则会在加载权重时抛一个很深的
-    FileNotFoundError，看不出到底缺什么。
-    """
-    problems = []
-    weights = Path(args.convnext_weights)
-    if not weights.is_file():
-        problems.append(
-            f"缺少 ConvNeXt 权重: {weights}\n"
-        )
-    csv_path = Path(args.csv)
-    if not csv_path.is_file():
-        problems.append(f"缺少标注文件: {csv_path}")
-    images = Path(args.images)
-    if not images.is_dir():
-        problems.append(f"缺少图片目录: {images}")
-    elif not any(images.iterdir()):
-        problems.append(f"图片目录是空的: {images}")
-    if problems:
-        raise SystemExit(
-            "[输入检查失败]\n  - " + "\n  - ".join(problems)
-            + "\n\ndata/raw/ 和 data/annotations/ 不入库，需要单独上传或下载。"
-        )
-    print(f"[data] 权重/标注/图片都在位: {weights.name}, {csv_path.name}, {images.name}/")
-    
 def resolve_workers(n: int) -> int:
     if n >= 0:
         return n
