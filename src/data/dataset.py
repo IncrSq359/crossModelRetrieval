@@ -16,11 +16,13 @@ class CreateDataset(Dataset):
         """
         Args:
             csv_path: 标注 CSV 路径。
-            images_dir: 图片目录。
+            images_path: 图片目录。
             transform: 图像预处理流水线。
             tokenizer: BertTokenizer。
             maxLen: token 序列长度。
             pretokenize: True 时在构造阶段一次性把全部 caption 编码成张量。
+                COCO train2017 有 59 万条 caption，预编码约 300MB，但能省掉
+                每个 epoch 在 worker 里重复 tokenize 的开销。
         """
         self.transform = transform
         self.tokenizer = tokenizer
@@ -34,7 +36,7 @@ class CreateDataset(Dataset):
                 self.rows.append(row)
                 self.size += 1
         self.input_ids = None
-        self.mask = None
+        self.attention_mask = None
         if pretokenize:
             self._pretokenize()
 
@@ -56,6 +58,9 @@ class CreateDataset(Dataset):
             masks.append(enc["attention_mask"])
         self.input_ids = torch.cat(ids, dim=0)
         self.attention_mask = torch.cat(masks, dim=0)
+
+    def __len__(self):
+        return len(self.rows)
 
     def __getitem__(self, index):
         row = self.rows[index]
@@ -99,18 +104,19 @@ class ImageListDataset(Dataset):
 
 class BatchSampler(Sampler):
     """每个 batch 内图片不重复的批采样器
-    
+
         这个采样器保证一个 batch 里每张图最多出现一次\n
         防止一个batch内出现同一张图的多条 caption
 
     """
+
     def __init__(self, rows, batch_size, seed=0, dropLast=False, passes=1):
         """
         Args:
             rows: [dataset].rows，每项含 "filename"
             batch_size: 每个 batch 的图片数
             seed: 随机种子
-            drop_last: 是否丢掉最后一个不足 batch_size 的batch
+            dropLast: 是否丢掉最后一个不足 batch_size 的batch
             passes: 每个 epoch 遍历几遍 caption
         """
         groups = {}
@@ -120,20 +126,28 @@ class BatchSampler(Sampler):
         self.batch_size = batch_size
         self.seed = seed
         self.dropLast = dropLast
-        self.passes = max(1, passes)
+        self.passes = max(1, int(passes))
         self.epoch = 0
 
-    def setEpoch(self, epoch):
+    def set_epoch(self, epoch):
+        """每个 epoch 换一次洗牌，结果由 (seed, epoch) 唯一确定。"""
         self.epoch = epoch
 
+    # 兼容旧名字
+    setEpoch = set_epoch
+
     def __len__(self):
+        # 注意必须乘 passes：它决定 batches_per_epoch，进而决定 warmup 步数和
+        # cosine 周期。漏乘会让 LR 调度提前衰减完，后面几遍在极低 lr 下白跑。
         if self.dropLast:
-            return self.passes*(len(self.groups)//self.batch)
+            perPass = len(self.groups)//self.batch_size
         else:
-            return self.passes*((len(self.groups)+self.batch-1)//self.batch)
+            perPass = (len(self.groups)+self.batch_size-1)//self.batch_size
+        return self.passes*perPass
 
     def __iter__(self):
         randGen = random.Random(self.seed+self.epoch)
+        # 每张图的 caption 各生成一个随机排列，第 i 遍取排列里的第 i 条
         perms = [randGen.sample(group, len(group)) for group in self.groups]
         for i in range(self.passes):
             order = list(range(len(self.groups)))
