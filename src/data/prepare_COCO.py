@@ -80,7 +80,7 @@ def _write_one(json_path: Path, csv_path: Path, split: str) -> tuple:
             if n_caption % 50000 == 0:
                 print(f"     已写入 {n_caption} 条 caption")
 
-    n_image = len({ann["img_id"] for ann in annotations})
+    n_image = len({ann["image_id"] for ann in annotations})
     expect = EXPECTED[split]
     mark_i = "OK" if n_image == expect["images"] else "!!"
     mark_c = "OK" if n_caption == expect["captions"] else "!!"
