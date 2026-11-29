@@ -79,7 +79,7 @@ VAL_FLICKR_CSV_PATH = DATA_PATH / "annotations" / "captions_flickr30k.csv"
 
 TRAIN_IMG_PATH = DATA_PATH / "COCO2017" / "train2017"
 VAL_COCO_IMG_PATH = DATA_PATH / "COCO2017" / "val2017"
-VAL_FLICKR_IMG_PATH = DATA_PATH / "raw" / "flickr30k" / "flickr30k-images"
+VAL_FLICKR_IMG_PATH = DATA_PATH / "flickr30k" / "flickr30k-images"
 
 CONVNEXT_URL = "https://dl.fbaipublicfiles.com/convnext/convnext_tiny_1k_224_ema.pth"
 
