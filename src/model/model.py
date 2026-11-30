@@ -21,6 +21,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "0")
 import torch
 from torch import nn
 from .Convnext import ConvNeXt
+from .DualTower import DualTowerModel
 from .bert_model.BERT import BERT
 from .bert_model.load_bert_weights import load_hf_weights
 
@@ -129,3 +130,46 @@ def trainable_parameter_summary(model: nn.Module):
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
     return trainable, total
+
+
+def load_dual_tower(ckpt_path, convnext_weights, hf_local_dir=None, device=None):
+    """从训练 checkpoint 重建一个纯推理用的双塔模型。
+
+    投影层结构按 checkpoint 里实际的 key 自动识别：训练代码改过投影结构之后，
+    老 checkpoint 的 key 会和新结构对不上（`proj_img.weight` vs `proj_img.0.weight`）。
+    与其为了跑一次评估去改模型定义，不如让加载器认 key。
+
+    Args:
+        ckpt_path: save_checkpoint 产出的 .pt（内含 "model" 状态字典）。
+        convnext_weights: ConvNeXt-T 官方权重（ckpt 里已有，但构造时仍需要它初始化）。
+        hf_local_dir: BERT 本地权重目录，空则按 hf_local 的优先级自动找。
+        device: 目标设备；None 表示留在 CPU。
+    Returns:
+        (model, meta)：eval 模式、requires_grad=False 的 DualTowerModel，
+        meta 含 embed_dim / proj_mlp / epoch / 参数总量。
+    """
+    ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    state = ck["model"] if "model" in ck else ck
+
+    # 单层 Linear 的 key 是 proj_img.weight；MLP 的最后一层是 proj_img.3.weight
+    proj_mlp = any(k.startswith("proj_img.0.") for k in state)
+    last = "proj_img.3.weight" if proj_mlp else "proj_img.weight"
+    if last not in state:
+        raise KeyError(f"{ckpt_path} 里的投影层 key 既不是 MLP 也不是单层 Linear，"
+                       f"现有 proj_img.* 键：{[k for k in state if k.startswith('proj_img')]}")
+    embed_dim = int(state[last].shape[0])
+
+    convnext = load_convnext(convnext_weights)
+    bert = load_bert(hf_local_dir=hf_local_dir)
+    model = DualTowerModel(convnext, bert, embed_dim=embed_dim, proj_mlp=proj_mlp)
+    model.load_state_dict(state, strict=True)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad = False
+    if device is not None:
+        model.to(device)
+
+    n_total = sum(p.numel() for p in model.parameters())
+    meta = {"embed_dim": embed_dim, "proj_mlp": proj_mlp, "n_params": n_total,
+            "epoch": ck.get("epoch"), "best": ck.get("best")}
+    return model, meta

@@ -34,21 +34,29 @@ class DualTowerModel(nn.Module):
     ConvNeXt 与 BERT 默认仅作固定特征提取器。
     """
 
-    def __init__(self, convnext, bert, embed_dim=256):
+    def __init__(self, convnext, bert, embed_dim=256, proj_mlp=True):
         """
         Args:
             convnext: load_convnext 返回的冻结图像编码器（输出768维）。
             bert: load_bert 返回的冻结文本编码器（输出 [B, L, 768]）。
             embed_dim: 共享空间维度，默认256。
+            proj_mlp: True 用两层 MLP（Linear→GELU→LN→Linear，默认结构）；
+                False 用单层 Linear。旧的 checkpoint 是单层 Linear 训出来的，
+                要加载它就得把结构切回 False，否则 key 对不上。
         """
         super().__init__()
         self.convnext = convnext
         self.bert = bert
         self.embed_dim = embed_dim
-        self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.GELU(), ln(
-            -1, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
-        self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.GELU(), ln(
-            -1, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
+        self.proj_mlp = proj_mlp
+        if proj_mlp:
+            self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.GELU(), ln(
+                -1, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
+            self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.GELU(), ln(
+                -1, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
+        else:
+            self.proj_img = nn.Linear(768, embed_dim)
+            self.proj_txt = nn.Linear(1536, embed_dim)
         self.dropout = nn.Dropout(0.1)
 
     def encode_image(self, images):
