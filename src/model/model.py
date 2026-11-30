@@ -104,16 +104,19 @@ def load_convnext(weights_path, device=None):
     return net
 
 
-def load_bert(device=None):
+def load_bert(device=None, hf_local_dir=None):
     """加载手写 BERT 并载入 bert-base-uncased 预训练权重，冻结后作为 768 维文本编码器。
 
     Args:
         device: 目标设备；None 表示留在 CPU。
+        hf_local_dir: 本地权重目录（含 config.json + model.safetensors）。
+            为空时按 hf_local 的优先级自动查找：显式目录 → data/raw/bert-base-uncased/ →
+            本机 HF 缓存 → 联网。
     Returns:
         冻结且处于 eval 模式的手写 BERT；输出完整序列，[B, L, 768]。
     """
     bert = BERT(30522, 768, 12, 12, 0.1)
-    bert = load_hf_weights(bert)
+    bert = load_hf_weights(bert, local_dir=hf_local_dir)
     freeze_all(bert)
     bert.eval()
     if device is not None:

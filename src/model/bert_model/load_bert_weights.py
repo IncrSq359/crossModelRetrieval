@@ -1,37 +1,31 @@
-from transformers import BertModel
+try:  # python -m src.train（src 是包）
+    from ...utils.hf_local import load_pretrained_model
+except ImportError:  # python src/xxx.py（src 在 sys.path 上）
+    from utils.hf_local import load_pretrained_model
+
+HF_NAME = "bert-base-uncased"
 
 
-def _load_hf_state(name="bert-base-uncased"):
-    """优先用本地缓存（离线可用）；没有缓存时再联网下载一次。
+def _load_hf_state(name=HF_NAME, local_dir=None):
+    """加载官方 BERT 的 state_dict，**本地优先**，不会无条件联网。
 
-    云端机器第一次跑需要联网，之后就走本地缓存。
-    国内平台连不上 huggingface.co 时，先设镜像再重试：
-        export HF_ENDPOINT=https://hf-mirror.com
+    顺序：显式本地目录 → 项目内 data/raw/bert-base-uncased/ →
+          本机 HF 缓存（local_files_only，绝不联网）→ 联网下载。
+    详见 src/utils/hf_local.py。
     """
-    try:
-        return BertModel.from_pretrained(name, local_files_only=True).state_dict()
-    except OSError:
-        pass
-    try:
-        return BertModel.from_pretrained(name).state_dict()
-    except Exception as exc:  # noqa: BLE001 - 网络/鉴权/磁盘各种原因都归到这里
-        raise SystemExit(
-            f"下载 {name} 失败：{type(exc).__name__}: {exc}\n"
-            "国内云平台通常是连不上 huggingface.co，按下面任一方式处理：\n"
-            "  1) 设镜像后重跑： export HF_ENDPOINT=https://hf-mirror.com\n"
-            "  2) 在有网的机器上把 ~/.cache/huggingface/hub/models--bert-base-uncased 拷过来，\n"
-            "     然后 export HF_HUB_OFFLINE=1 再跑"
-        ) from exc
+    return load_pretrained_model(local_dir, name).state_dict()
 
 
-def load_hf_weights(my_bert, name="bert-base-uncased"):
+def load_hf_weights(my_bert, name=HF_NAME, local_dir=None):
     """把官方 bert-base-uncased 的权重搬进手写的 BERT
 
     Args:
         my_bert: 手写的 BERT 实例
         name: HuggingFace 上的模型名
+        local_dir: 本地权重目录（含 config.json + model.safetensors）；
+            为空时按 hf_local 的优先级自动查找
     """
-    hf_sd = _load_hf_state(name)
+    hf_sd = _load_hf_state(name, local_dir)
     new_sd = {}
 
     new_sd["embedding.token.weight"] = hf_sd["embeddings.word_embeddings.weight"]

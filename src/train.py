@@ -70,6 +70,7 @@ from .model.DualTower import DualTowerModel
 from .utils.loss import info_nce_loss, info_nce_loss_queue
 from .utils.log import _Tee
 from .utils.embedding_queue import EmbeddingQueue
+from .utils.hf_local import load_tokenizer  # 本地优先，避免每次训练都碰 HF
 from .evaluate import evaluate
 
 SRC_ROOT = Path(__file__).resolve().parent
@@ -135,6 +136,11 @@ def parse_args(argv=None):
     p.add_argument("--val-flickr-images", default=str(VAL_FLICKR_IMG_PATH))
     p.add_argument("--convnext-weights", default=str(PROJECT_ROOT /
                                                      "data" / "raw" / "convnext_tiny_1k_224_ema.pth"))
+    p.add_argument("--hf-local-dir", default="",
+                   help="BERT 的本地目录（含 config.json / model.safetensors / "
+                        "tokenizer.json）。为空时按优先级自动找："
+                        "data/raw/bert-base-uncased/ → 本机 HF 缓存 → 联网。"
+                        "先用 python -m src.utils.hf_local export 导出一份传到云端")
     p.add_argument("--max-len", type=int, default=32)
     # 训练
     p.add_argument("--epochs", type=int, default=12, help="总 epoch 数")
@@ -397,7 +403,7 @@ def run(args):
 
     # ---------- 模型 ----------
     convnext = load_convnext(args.convnext_weights)
-    bert = load_bert()
+    bert = load_bert(hf_local_dir=args.hf_local_dir or None)
     model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim).to(device)
     n_train, n_total = trainable_parameter_summary(model)
     print(f"[model] 可训练 {n_train/1e6:.2f}M / 总计 {n_total/1e6:.2f}M")
@@ -405,8 +411,8 @@ def run(args):
     q_txt = EmbeddingQueue(args.queue_size, args.embed_dim, device)
 
     # ---------- 数据 ----------
-    tokenizer = AutoTokenizer.from_pretrained(
-        "bert-base-uncased", use_fast=True)
+    tokenizer = load_tokenizer(  # 本地优先：本地目录 → HF 缓存 → 联网
+        args.hf_local_dir or None, use_fast=True)
     print("[data] 读取并预编码 caption ...")
     train_ds = CreateDataset(args.train_csv, args.train_images,
                              train_transform(), tokenizer,
