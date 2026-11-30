@@ -56,6 +56,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
+import copy
 
 import torch
 from transformers import AutoTokenizer
@@ -98,9 +99,9 @@ PRESETS = {
     ),
     "cloud-long": dict(
         batch_size=512, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
-        epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=1e-4, proj_lr_scale=0.1, layer_lr_decay=0.9, caption_passes=5,
+        epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=5e-5, proj_lr_scale=0.3, layer_lr_decay=0.9, caption_passes=5,
         weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=8, embed_dim=512,
-        log_interval=100,queue_size=4608
+        log_interval=100, queue_size=2048
     ),
     "smoke": dict(
         batch_size=8, accum=1, workers=2, eval_batch_size=32, prefetch_factor=2,
@@ -162,6 +163,7 @@ def parse_args(argv=None):
     p.add_argument("--layer-lr-decay", type=float, default=0.9)
     p.add_argument("--weight-decay", type=float, default=0.01)
     p.add_argument("--warmup-ratio", type=float, default=0.05)
+    p.add_argument("--momentum-weight",type=float,default=0.999)
     # 解冻
     p.add_argument("--unfreeze-conv-stages", type=int,
                    default=1, help="解冻 ConvNeXt 最后几个 stage")
@@ -406,6 +408,10 @@ def run(args):
     bert = load_bert(hf_local_dir=args.hf_local_dir or None)
     model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim).to(device)
     n_train, n_total = trainable_parameter_summary(model)
+    mo_enc = copy.deepcopy(model)
+    for p in mo_enc.parameters():
+        p.requires_grad = False
+    mo_enc.eval()
     print(f"[model] 可训练 {n_train/1e6:.2f}M / 总计 {n_total/1e6:.2f}M")
     q_img = EmbeddingQueue(args.queue_size, args.embed_dim, device)
     q_txt = EmbeddingQueue(args.queue_size, args.embed_dim, device)
@@ -564,9 +570,14 @@ def run(args):
                     torch.nn.utils.clip_grad_norm_(params, args.grad_clip)
                     opt.step()
                 sched.step()  # 按优化器步计数，和 --accum 配合的唯一正确位置
+
                 opt.zero_grad(set_to_none=True)
-                q_img.push(img_emb.float())
-                q_txt.push(txt_emb.float())
+                with torch.no_grad():
+                    for p_mo,p_on in zip(mo_enc.parameters(),model.parameters()):
+                        p_mo.lerp_(p_on.detach(),1.0-args.momentum_weight)
+                    img_emb_mo, txt_emb_mo = mo_enc(images, ids, mask)
+                    q_img.push(img_emb_mo.float())
+                    q_txt.push(txt_emb_mo.float())
                 if args.log_interval and ((step + 1) // args.accum) % args.log_interval == 0:
                     lr_now = opt.param_groups[0]["lr"]
                     speed = seen / max(1e-9, time.perf_counter() - t0)
