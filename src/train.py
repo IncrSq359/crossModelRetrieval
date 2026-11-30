@@ -96,10 +96,10 @@ PRESETS = {
         epochs=20, stage1_epochs=2, lr_proj=1e-3, lr_enc=3e-5,
     ),
     "cloud-long": dict(
-        batch_size=384, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
+        batch_size=512, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
         epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=1e-4, proj_lr_scale=0.1, layer_lr_decay=0.9, caption_passes=5,
         weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=8, embed_dim=512,
-        log_interval=60,queue_size=4608
+        log_interval=100,queue_size=4608
     ),
     "smoke": dict(
         batch_size=8, accum=1, workers=2, eval_batch_size=32, prefetch_factor=2,
