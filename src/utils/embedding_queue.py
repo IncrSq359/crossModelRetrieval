@@ -20,7 +20,7 @@ class EmbeddingQueue:
         else:
             head = self.size-self.ptr
             self.q[self.ptr:] = e[:head]
-            self.q[:head] = e[head:]
+            self.q[:b - head] = e[head:]   # 回绕的剩余部分写到开头（长度 = b - head）
         self.ptr = end % self.size
         self.filled = min(self.filled+b, self.size)
 

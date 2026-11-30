@@ -33,4 +33,4 @@ def info_nce_loss_queue(img_emb: Tensor, txt_emb: Tensor, q_img, q_txt, temperat
     loss_t2i = F.cross_entropy(
         logits_t2i, labels, label_smoothing=label_smoothing)
 
-    return (logits_t2i+logits_i2t)*0.5
+    return (loss_t2i + loss_i2t) * 0.5

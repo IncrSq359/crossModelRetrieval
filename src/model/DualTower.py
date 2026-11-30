@@ -8,7 +8,11 @@ model.model.unfreeze_convnext_last_stages / unfreeze_bert_last_layers 解冻。
 import torch
 from torch import nn
 import torch.nn.functional as F
-from ..utils.layer_normalize import layer_norm as ln
+
+try:  # python -m src.train（src 是包）
+    from ..utils.layer_normalize import layer_norm as ln
+except ImportError:  # python src/xxx.py（src 在 sys.path 上，utils 是顶层包）
+    from utils.layer_normalize import layer_norm as ln
 
 
 def masked_mean_pool(last_hidden, attention_mask):
