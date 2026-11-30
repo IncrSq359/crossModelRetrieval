@@ -6,6 +6,25 @@ except ImportError:  # python src/xxx.py（src 在 sys.path 上，utils 是顶�
     from utils.embedding import embedding
 import torch
 from torch import nn, Tensor
+from torch.utils.checkpoint import checkpoint
+
+
+def _has_trainable(module: nn.Module) -> bool:
+    return any(p.requires_grad for p in module.parameters())
+
+
+def _ckpt(module, *args):
+    """激活重算：用一次额外前向换掉保存的中间激活。
+
+    checkpoint 要求至少一个输入带梯度，否则参数拿不到梯度（静默错误）。
+    冻结层输出是叶子张量，直接打开 requires_grad 即可。
+    """
+    if not module.training:
+        return module(*args)
+    args = list(args)
+    if not any(t.requires_grad for t in args if isinstance(t, Tensor)):
+        args[0] = args[0].requires_grad_(True)
+    return checkpoint(module, *args, use_reentrant=False)
 
 
 class BERT(nn.Module):
@@ -27,10 +46,15 @@ class BERT(nn.Module):
         ffn = 4 * dim
         for i in range(0, L):
             self.layers.append(encoder(dim, H, ffn, dropout))
+        # 置 True 后，只对「含可训练参数」的层做激活重算（省显存、慢约 25%）
+        self.grad_checkpoint = False
 
     def forward(self, x: Tensor, mask: Tensor):
         x = self.embedding(x)
         mask = mask.unsqueeze(1)
         for layer in self.layers:
-            x = layer(x, mask)
+            if self.grad_checkpoint and _has_trainable(layer):
+                x = _ckpt(layer, x, mask)
+            else:
+                x = layer(x, mask)
         return x

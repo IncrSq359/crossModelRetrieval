@@ -2,11 +2,29 @@ import torch
 from torch import nn
 from torch import Tensor
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 try:  # python -m src.train（src 是包）
     from ..utils.layer_normalize import layer_norm
 except ImportError:  # python src/xxx.py（src 在 sys.path 上，utils 是顶层包）
     from utils.layer_normalize import layer_norm
+
+
+def _has_trainable(module: nn.Module) -> bool:
+    return any(p.requires_grad for p in module.parameters())
+
+
+def _ckpt(module, x: Tensor) -> Tensor:
+    """激活重算：用一次额外前向换掉保存的中间激活。
+
+    checkpoint 要求至少一个输入带梯度，否则参数拿不到梯度（静默错误）。
+    冻结层输出是叶子张量，直接打开 requires_grad 即可。
+    """
+    if not module.training:
+        return module(x)
+    if not x.requires_grad:
+        x = x.requires_grad_(True)
+    return checkpoint(module, x, use_reentrant=False)
 
 
 class Block(nn.Module):
@@ -96,6 +114,8 @@ class ConvNeXt(nn.Module):
             with torch.no_grad():
                 self.head.weight.mul_(head_init_scale)
                 self.head.bias.mul_(head_init_scale)
+        # 置 True 后，对「含可训练参数」的 stage 逐 Block 做激活重算
+        self.grad_checkpoint = False
 
     @staticmethod
     def init_weight(m):
@@ -107,7 +127,12 @@ class ConvNeXt(nn.Module):
     def forward(self, x: Tensor):
         for i in range(4):
             x = self.downsample_layers[i](x)
-            x = self.stages[i](x)
+            stage = self.stages[i]
+            if self.grad_checkpoint and _has_trainable(stage):
+                for blk in stage:
+                    x = _ckpt(blk, x)
+            else:
+                x = stage(x)
         x = self.norm(x.mean([2, 3]))  # 全局平均池化 [N,C,H,W] -> [N,C]
         x = self.head(x)
         return x

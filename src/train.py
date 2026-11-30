@@ -96,10 +96,10 @@ PRESETS = {
         epochs=20, stage1_epochs=2, lr_proj=1e-3, lr_enc=3e-5,
     ),
     "cloud-long": dict(
-        batch_size=768, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
-        epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=1e-4,proj_lr_scale=0.1,layer_lr_decay=0.9, caption_passes=5,
+        batch_size=384, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
+        epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=1e-4, proj_lr_scale=0.1, layer_lr_decay=0.9, caption_passes=5,
         weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=8, embed_dim=512,
-        log_interval=60
+        log_interval=60,queue_size=4608
     ),
     "smoke": dict(
         batch_size=8, accum=1, workers=2, eval_batch_size=32, prefetch_factor=2,
@@ -153,7 +153,7 @@ def parse_args(argv=None):
                    default=2e-5, help="编码器 lr（阶段2）")
     p.add_argument("--proj-lr-scale", type=float,
                    default=0.3, help="阶段2 投影层 lr 的缩放系数")
-    p.add_argument("--layer-lr-decay",type=float,default=0.9)
+    p.add_argument("--layer-lr-decay", type=float, default=0.9)
     p.add_argument("--weight-decay", type=float, default=0.01)
     p.add_argument("--warmup-ratio", type=float, default=0.05)
     # 解冻
