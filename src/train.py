@@ -62,11 +62,14 @@ from transformers import AutoTokenizer
 from torch.utils.data import DataLoader
 
 from .data import CreateDataset, BatchSampler, train_transform, val_transform
-from .utils.env_check import describe_env, pick_device, pick_amp, resolve_workers
+from .utils.env_check import (
+    describe_env, pick_device, pick_amp, resolve_workers, check_inputs, check_disk)
 from .model.model import (load_bert, load_convnext, trainable_parameter_summary,
                           unfreeze_bert_last_layers, unfreeze_convnext_last_stages)
 from .model.DualTower import DualTowerModel
-from .utils.loss import info_nce_loss
+from .utils.loss import info_nce_loss, info_nce_loss_queue
+from .utils.log import _Tee
+from .utils.embedding_queue import EmbeddingQueue
 from .evaluate import evaluate
 
 SRC_ROOT = Path(__file__).resolve().parent
@@ -94,8 +97,8 @@ PRESETS = {
     ),
     "cloud-long": dict(
         batch_size=768, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
-        epochs=10, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=2.5e-5, caption_passes=5,
-        weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=4, embed_dim=512,
+        epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=1e-4,proj_lr_scale=0.1,layer_lr_decay=0.9, caption_passes=5,
+        weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=8, embed_dim=512,
         log_interval=60
     ),
     "smoke": dict(
@@ -142,6 +145,7 @@ def parse_args(argv=None):
     p.add_argument("--accum", type=int, default=1, help="梯度累积步数（不增加负例数）")
     p.add_argument("--temperature", type=float, default=0.07)
     p.add_argument("--embed-dim", type=int, default=256)
+    p.add_argument("--queue-size", type=int, default=4096)
     # 学习率
     p.add_argument("--lr-proj", type=float,
                    default=1e-3, help="投影层 lr（阶段1）")
@@ -149,6 +153,7 @@ def parse_args(argv=None):
                    default=2e-5, help="编码器 lr（阶段2）")
     p.add_argument("--proj-lr-scale", type=float,
                    default=0.3, help="阶段2 投影层 lr 的缩放系数")
+    p.add_argument("--layer-lr-decay",type=float,default=0.9)
     p.add_argument("--weight-decay", type=float, default=0.01)
     p.add_argument("--warmup-ratio", type=float, default=0.05)
     # 解冻
@@ -181,8 +186,10 @@ def parse_args(argv=None):
                         "默认 5000，与 COCO val 对齐，两个数字才可比")
     p.add_argument("--score-on", choices=["coco", "flickr"], default="coco",
                    help="score = (T2I@1 + I2T@1)/2 在哪个数据集上算（用于选 best）")
-    p.add_argument("--eval-coco", action=argparse.BooleanOptionalAction, default=True)
-    p.add_argument("--eval-flickr", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument(
+        "--eval-coco", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument("--eval-flickr",
+                   action=argparse.BooleanOptionalAction, default=True)
     # 数据
     p.add_argument("--caption-passes", type=int, default=1,
                    help="每个 epoch 遍历几遍 caption（每图 5 条，5 = 一轮用完）")
@@ -201,88 +208,13 @@ def parse_args(argv=None):
     return args
 
 
-class _Tee:
-    """把 stdout/stderr 同时写到控制台和日志文件。"""
-
-    def __init__(self, *streams):
-        self.streams = streams
-
-    def write(self, data):
-        for s in self.streams:
-            s.write(data)
-        return len(data)
-
-    def flush(self):
-        for s in self.streams:
-            s.flush()
-
-    def isatty(self):
-        return False
-
-
-def check_disk(path: Path, need_gb: float = 6.0):
-    """checkpoint 约 0.8GB/份，空间不够时提前告警"""
-    try:
-        free_gb = shutil.disk_usage(path).free / 2**30
-    except OSError:
-        return
-    print(f"[env] {path} 可用空间 {free_gb:.1f}GB")
-    if free_gb < need_gb:
-        print(f"[env][warn] 可用空间不足 {need_gb}GB，checkpoint 可能写不下")
-
-
-def check_inputs(args):
-    """开跑前把缺失的输入一次性列全，并给出可直接照做的补救命令。
-
-    data/ 下的大文件都在 .gitignore 里，换机器 / 上云时必须单独准备。
-    不预检的话，会在加载权重或第一个 batch 才抛一个很深的 FileNotFoundError。
-    """
-    problems = []
-
-    weights = Path(args.convnext_weights)
-    if not weights.is_file():
-        problems.append(
-            f"缺少 ConvNeXt 权重: {weights}\n"
-            f"     mkdir -p '{weights.parent}' && curl -L -o '{weights}' {CONVNEXT_URL}"
-        )
-
-    for label, csv_path in (
-        ("训练集标注", args.train_csv),
-        ("COCO val 标注", args.val_coco_csv),
-        ("Flickr30k 标注", args.val_flickr_csv),
-    ):
-        p = Path(csv_path)
-        if not p.is_file():
-            extra = ""
-            if "2017" in p.name:
-                extra = f"\n     可由 JSON 生成：python -m src.data.prepare_COCO"
-            problems.append(f"缺少{label}: {p}{extra}")
-
-    for label, img_dir in (
-        ("COCO 训练集图片", args.train_images),
-        ("COCO val 图片", args.val_coco_images),
-        ("Flickr30k 图片", args.val_flickr_images),
-    ):
-        d = Path(img_dir)
-        if not d.is_dir():
-            problems.append(f"缺少{label}目录: {d}")
-        elif not any(d.iterdir()):
-            problems.append(f"{label}目录是空的: {d}")
-
-    if problems:
-        raise SystemExit(
-            "[输入检查失败]\n  - " + "\n  - ".join(problems)
-            + "\n\ndata/ 下的大文件不入库，需要单独上传或下载。"
-        )
-    print("[data] 权重 / 标注 / 图片都在位")
-
-
 def build_optimizer(model, args, lr_proj):
     """按「投影 / 编码器-需衰减 / 编码器-不衰减」分三组，给不同 lr。
 
     bias 和 LayerNorm 的 1 维参数不做 weight decay（BERT 微调的常规做法）
     """
     proj, enc_decay, enc_nodecay = [], [], []
+    layer_groups={}
     for name, p in model.named_parameters():
         if not p.requires_grad:
             continue
@@ -291,10 +223,14 @@ def build_optimizer(model, args, lr_proj):
         elif p.ndim == 1:
             enc_nodecay.append(p)
         else:
+            idx = next((int(t) for t in name.split(".") if t.isdigit()), 0)
+            layer_groups.setdefault(idx,[]).append(p)
             enc_decay.append(p)
     groups = [{"params": proj, "lr": lr_proj,
                "weight_decay": args.weight_decay}]
-    if enc_decay:
+    max_idx = max(layer_groups) if layer_groups else 0
+    for idx,params in sorted(layer_groups.items()):
+        lr =args.lr_enc * (args.layer_lr_decay**(max_idx-idx))
         groups.append({"params": enc_decay, "lr": args.lr_enc,
                        "weight_decay": args.weight_decay})
     if enc_nodecay:
@@ -400,6 +336,8 @@ def run(args):
     model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim).to(device)
     n_train, n_total = trainable_parameter_summary(model)
     print(f"[model] 可训练 {n_train/1e6:.2f}M / 总计 {n_total/1e6:.2f}M")
+    q_img = EmbeddingQueue(args.queue_size, args.embed_dim, device)
+    q_txt = EmbeddingQueue(args.queue_size, args.embed_dim, device)
 
     # ---------- 数据 ----------
     tokenizer = AutoTokenizer.from_pretrained(
@@ -513,7 +451,8 @@ def run(args):
             print(
                 f"[unfreeze] convnext {c/1e6:.2f}M + bert {b/1e6:.2f}M，可训练 {n_train/1e6:.2f}M")
             stage = epoch_stage
-            opt = build_optimizer(model, args, args.lr_proj * args.proj_lr_scale)
+            opt = build_optimizer(
+                model, args, args.lr_proj * args.proj_lr_scale)
             total_steps = steps_per_epoch * max(1, args.epochs - epoch)
             sched = make_scheduler(opt, total_steps, int(
                 total_steps * args.warmup_ratio))
@@ -532,7 +471,8 @@ def run(args):
             mask = mask.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
                 img_emb, txt_emb = model(images, ids, mask)
-                loss = info_nce_loss(img_emb, txt_emb, args.temperature)
+                loss = info_nce_loss_queue(
+                    img_emb, txt_emb, q_img.get(), q_txt.get(), args.temperature)
 
             scaled = loss / args.accum
             if scaler.is_enabled():
@@ -554,7 +494,8 @@ def run(args):
                     opt.step()
                 sched.step()  # 按优化器步计数，和 --accum 配合的唯一正确位置
                 opt.zero_grad(set_to_none=True)
-
+                q_img.push(img_emb.float())
+                q_txt.push(txt_emb.float())
                 if args.log_interval and ((step + 1) // args.accum) % args.log_interval == 0:
                     lr_now = opt.param_groups[0]["lr"]
                     speed = seen / max(1e-9, time.perf_counter() - t0)
@@ -567,7 +508,8 @@ def run(args):
                   "time_s": round(epoch_time, 1),
                   "img_per_s": round(batches_per_epoch * args.batch_size / max(1e-9, epoch_time), 1)}
         if device.type == "cuda":
-            record["peak_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+            record["peak_gb"] = round(
+                torch.cuda.max_memory_allocated() / 2**30, 2)
         print(f"[epoch {epoch+1}/{args.epochs}] stage{stage} loss {epoch_loss:.4f} {epoch_time:.1f}s"
               + (f" peak {record['peak_gb']}GB" if "peak_gb" in record else ""))
 
@@ -609,7 +551,8 @@ def run(args):
                 best = score
                 save_checkpoint(best_path, model, opt, sched, scaler,
                                 epoch, best, args, stage)
-                print(f"  -> 新的 best ({best:.4f} on {args.score_on}) 已保存 {best_path.name}")
+                print(
+                    f"  -> 新的 best ({best:.4f} on {args.score_on}) 已保存 {best_path.name}")
 
         history.append(record)
         append_jsonl(log_path, record)
@@ -626,7 +569,8 @@ def run(args):
     else:
         print(f"[done] tag={tag} 本次没有产生有效 score，未生成 {best_path.name}；"
               f"最终权重在 {last_path.name}")
-    print(f"[done] 日志与指标 {log_path.name} / {csv_path.name} / {cfg_path.name}，目录 {out_dir}")
+    print(
+        f"[done] 日志与指标 {log_path.name} / {csv_path.name} / {cfg_path.name}，目录 {out_dir}")
 
 
 def main(argv=None):

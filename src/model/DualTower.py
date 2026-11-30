@@ -8,6 +8,7 @@ model.model.unfreeze_convnext_last_stages / unfreeze_bert_last_layers 解冻。
 import torch
 from torch import nn
 import torch.nn.functional as F
+from ..utils.layer_normalize import layer_norm as ln
 
 
 def masked_mean_pool(last_hidden, attention_mask):
@@ -40,8 +41,10 @@ class DualTowerModel(nn.Module):
         self.convnext = convnext
         self.bert = bert
         self.embed_dim = embed_dim
-        self.proj_img = nn.Linear(768, embed_dim)  # 图像投影层（可训练）
-        self.proj_txt = nn.Linear(768, embed_dim)  # mean + CLS 文本投影层（可训练）
+        self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.GELU(), ln(
+            0, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
+        self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.GELU(), ln(
+            0, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
         self.dropout = nn.Dropout(0.1)
 
     def encode_image(self, images):
@@ -53,10 +56,10 @@ class DualTowerModel(nn.Module):
     def encode_text(self, input_ids, attention_mask):
         """文本 -> 单位向量 [B, embed_dim]（masked mean 与 CLS 拼接后投影）。"""
         last_hidden = self.bert(input_ids, attention_mask)
-        #cls_feat = last_hidden[:, 0, :]
+        cls_feat = last_hidden[:, 0, :]
         mean_feat = masked_mean_pool(last_hidden, attention_mask)
-        #txt_feat = self.dropout(txt_feat)
-        txt_feat = self.dropout(mean_feat)
+        txt_feat = torch.cat([cls_feat, mean_feat], 0)
+        txt_feat = self.dropout(txt_feat)
         return F.normalize(self.proj_txt(txt_feat), dim=1, p=2)
 
     def forward(self, images, input_ids, attention_mask):
@@ -87,7 +90,8 @@ class DualTowerModel(nn.Module):
         self.convnext.train(_has_trainable(self.convnext))
         for stage in self.convnext.stages:
             stage.train(_has_trainable(stage))
-        self.convnext.downsample_layers.train(_has_trainable(self.convnext.downsample_layers))
+        self.convnext.downsample_layers.train(
+            _has_trainable(self.convnext.downsample_layers))
         self.convnext.norm.train(_has_trainable(self.convnext.norm))
 
         self.bert.train(_has_trainable(self.bert))

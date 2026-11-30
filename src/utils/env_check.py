@@ -43,6 +43,50 @@ def pick_amp(choice: str, device: torch.device):
         return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return {"bf16": torch.bfloat16, "fp16": torch.float16}[choice]
 
+def check_inputs(args):
+    """开跑前把缺失的输入一次性列全，并给出可直接照做的补救命令。
+
+    data/ 下的大文件都在 .gitignore 里，换机器 / 上云时必须单独准备。
+    不预检的话，会在加载权重或第一个 batch 才抛一个很深的 FileNotFoundError。
+    """
+    problems = []
+
+    weights = Path(args.convnext_weights)
+    if not weights.is_file():
+        problems.append(
+            f"缺少 ConvNeXt 权重: {weights}\n"
+        )
+
+    for label, csv_path in (
+        ("训练集标注", args.train_csv),
+        ("COCO val 标注", args.val_coco_csv),
+        ("Flickr30k 标注", args.val_flickr_csv),
+    ):
+        p = Path(csv_path)
+        if not p.is_file():
+            extra = ""
+            if "2017" in p.name:
+                extra = f"\n     可由 JSON 生成：python -m src.data.prepare_COCO"
+            problems.append(f"缺少{label}: {p}{extra}")
+
+    for label, img_dir in (
+        ("COCO 训练集图片", args.train_images),
+        ("COCO val 图片", args.val_coco_images),
+        ("Flickr30k 图片", args.val_flickr_images),
+    ):
+        d = Path(img_dir)
+        if not d.is_dir():
+            problems.append(f"缺少{label}目录: {d}")
+        elif not any(d.iterdir()):
+            problems.append(f"{label}目录是空的: {d}")
+
+    if problems:
+        raise SystemExit(
+            "[输入检查失败]\n  - " + "\n  - ".join(problems)
+            + "\n\ndata/ 下的大文件不入库，需要单独上传或下载。"
+        )
+    print("[data] 权重 / 标注 / 图片都在位")
+
 
 def resolve_workers(n: int) -> int:
     if n >= 0:
