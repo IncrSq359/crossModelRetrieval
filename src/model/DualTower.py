@@ -42,9 +42,9 @@ class DualTowerModel(nn.Module):
         self.bert = bert
         self.embed_dim = embed_dim
         self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.GELU(), ln(
-            0, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
+            -1, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
         self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.GELU(), ln(
-            0, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
+            -1, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
         self.dropout = nn.Dropout(0.1)
 
     def encode_image(self, images):
@@ -58,7 +58,7 @@ class DualTowerModel(nn.Module):
         last_hidden = self.bert(input_ids, attention_mask)
         cls_feat = last_hidden[:, 0, :]
         mean_feat = masked_mean_pool(last_hidden, attention_mask)
-        txt_feat = torch.cat([cls_feat, mean_feat], 0)
+        txt_feat = torch.cat([cls_feat, mean_feat], 1)
         txt_feat = self.dropout(txt_feat)
         return F.normalize(self.proj_txt(txt_feat), dim=1, p=2)
 
