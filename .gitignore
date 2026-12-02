@@ -19,7 +19,7 @@ venv/
 /tool/logs
 /docs
 /scratch
-data/
+/data/
 
 # ---- 实验输出（缓存特征、Faiss 索引、评测结果等产物）----
 output/

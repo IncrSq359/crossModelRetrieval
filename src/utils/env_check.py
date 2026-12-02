@@ -43,6 +43,12 @@ def pick_amp(choice: str, device: torch.device):
         return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return {"bf16": torch.bfloat16, "fp16": torch.float16}[choice]
 
+def autocast_ctx(device: torch.device, amp_dtype):
+    """统一的 autocast 上下文；amp_dtype=None 时相当于空操作。"""
+    return torch.autocast(device_type=device.type, dtype=amp_dtype,
+                          enabled=amp_dtype is not None)
+
+
 def check_inputs(args):
     """开跑前把缺失的输入一次性列全，并给出可直接照做的补救命令。
 

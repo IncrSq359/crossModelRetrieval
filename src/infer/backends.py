@@ -1,0 +1,81 @@
+"""编码器推理后端：eager / torch.compile / TensorRT。
+
+只替换 DualTowerModel 里的 convnext 与 bert 两个塔，对外接口不变。
+TensorRT 需要额外安装 torch-tensorrt；缺失时 auto 回退到 eager。
+"""
+
+import importlib.util
+import warnings
+
+import torch
+
+
+def trt_available():
+    """是否装了 torch-tensorrt。"""
+    try:
+        import torch_tensorrt  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def triton_available():
+    """torch.compile 的 inductor 后端依赖 triton。"""
+    return importlib.util.find_spec("triton") is not None
+
+
+def _trt_input(min_shape, opt_shape, max_shape, dtype):
+    """构造 torch_tensorrt.Input 的动态形状规格。"""
+    import torch_tensorrt
+
+    return torch_tensorrt.Input(min_shape=min_shape, opt_shape=opt_shape,
+                                max_shape=max_shape, dtype=dtype)
+
+
+def _trt_compile(module, inputs):
+    """把一个塔编译成 TensorRT engine。"""
+    import torch_tensorrt
+
+    return torch_tensorrt.compile(module, ir="dynamo", inputs=inputs,
+                                  enabled_precisions={torch.float32, torch.bfloat16})
+
+
+def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=64):
+    """就地替换两个塔的推理实现。
+
+    Args:
+        model: DualTowerModel。
+        backend: auto | eager | compile | tensorrt。auto 有 TensorRT 就用，否则 eager。
+        seq_len: 文本固定序列长度（训练即为 32，固定长度才适合 TensorRT）。
+        image_size: 图像边长。
+        max_batch: TensorRT 动态批上限。
+    Returns:
+        同一个 model 对象。
+    """
+    if backend == "auto":
+        backend = "tensorrt" if trt_available() else "eager"
+
+    if backend == "eager":
+        return model
+
+    if backend == "compile":
+        if not triton_available():
+            warnings.warn("未检测到 triton，torch.compile 会退回 eager 执行")
+        model.convnext = torch.compile(model.convnext, dynamic=True)
+        model.bert = torch.compile(model.bert, dynamic=True)
+        return model
+
+    if backend == "tensorrt":
+        if not trt_available():
+            raise RuntimeError("未安装 torch-tensorrt，无法使用 tensorrt 后端；"
+                               "请 pip install torch-tensorrt，或改用 --backend eager")
+        opt = min(max_batch, 32)
+        model.convnext = _trt_compile(model.convnext, [_trt_input(
+            (1, 3, image_size, image_size), (opt, 3, image_size, image_size),
+            (max_batch, 3, image_size, image_size), torch.float32)])
+        ids = _trt_input((1, seq_len), (opt, seq_len), (max_batch, seq_len), torch.int64)
+        mask = _trt_input((1, seq_len), (opt, seq_len), (max_batch, seq_len), torch.int64)
+        model.bert = _trt_compile(model.bert, [ids, mask])
+        return model
+
+    raise ValueError(f"未知 backend: {backend}")
