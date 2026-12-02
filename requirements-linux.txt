@@ -19,3 +19,17 @@ faiss-cpu>=1.15
 
 # 只有要编译 src/ANN 的 C++ 扩展时才需要
 pybind11>=2.13
+
+# ---------------------------------------------------------------------------
+# torchao 刻意不写在这里。
+#
+# 它强绑定 torch 版本：如果让它随 `pip install -r` 一起解析依赖，pip 有可能
+# 把 torch 换成它"认为"匹配的版本，并额外引入 nvidia-nccl-* 之类的包 ——
+# 这会让 $CONDA_PREFIX/lib 出现两份 NCCL，报
+#     undefined symbol: ncclGetPeerDeviceLeInfo
+#
+# 正确顺序（scripts/setup_env.sh 已自动完成）：
+#   1) pip install --index-url https://download.pytorch.org/whl/cu130 torch torchvision
+#   2) pip install --no-cache-dir --no-deps torchao
+#   3) 校验 torch 版本没被第 2 步改掉
+# ---------------------------------------------------------------------------
