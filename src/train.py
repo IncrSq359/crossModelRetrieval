@@ -609,7 +609,7 @@ def run(args):
                     cap = args.limit_val or 0
                 else:
                     cap = args.limit_val or args.flickr_gallery
-                metrics = evaluate(model, ds, images_path, args, device,
+                metrics = evaluate(model, ds, images_path, args.eval_batch_size, device,
                                    amp_dtype, workers, max_images=cap)
                 sc = score_of(metrics)
                 scores[name] = sc

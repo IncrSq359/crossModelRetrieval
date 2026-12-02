@@ -5,7 +5,7 @@ from .utils.recall import recall_i2t, recall_t2i, ndcg_i2t, ndcg_t2i
 
 
 @torch.no_grad()
-def evaluate(model, ds, images_path, args, device, amp_dtype, workers, max_images=0):
+def evaluate(model, ds, images_path, batch_size, device, amp_dtype, workers, max_images=0):
     """在一个划分上算 T2I / I2T 的 Recall 与 NDCG（候选池 = 该划分的图片）。
 
     Args:
@@ -27,9 +27,9 @@ def evaluate(model, ds, images_path, args, device, amp_dtype, workers, max_image
     filenames = list(dict.fromkeys(r["filename"] for _, r in indexed))
     if max_images:
         filenames = filenames[:max_images]
-    pos = {fn: i for i, fn in enumerate(filenames)}
-    sel = [(i, r) for i, r in indexed if r["filename"] in pos]
-    gt = torch.tensor([pos[r["filename"]] for _, r in sel], dtype=torch.long)
+    pos = {fn: i for i, fn in enumerate(filenames)}     #key:图片名,val:图片序号
+    sel = [(i, r) for i, r in indexed if r["filename"] in pos]      #被选入测试集的行,i为行号
+    gt = torch.tensor([pos[r["filename"]] for _, r in sel], dtype=torch.long)   #测试集每行对应的图片序号
 
     def autocast_ctx():
         return torch.autocast(device_type=device.type, dtype=amp_dtype,
@@ -38,7 +38,7 @@ def evaluate(model, ds, images_path, args, device, amp_dtype, workers, max_image
     # ---------- 图库 ----------
     img_ds = ImageListDataset(filenames, images_path, val_transform())
     img_loader = DataLoader(
-        img_ds, batch_size=args.eval_batch_size, shuffle=False,
+        img_ds, batch_size=batch_size, shuffle=False,
         num_workers=workers, pin_memory=(device.type == "cuda"),
     )
     img_embs = []
@@ -61,9 +61,9 @@ def evaluate(model, ds, images_path, args, device, amp_dtype, workers, max_image
         ids_all, mask_all = enc["input_ids"], enc["attention_mask"]
 
     txt_embs = []
-    for s in range(0, ids_all.shape[0], args.eval_batch_size):
-        ids = ids_all[s: s + args.eval_batch_size].to(device, non_blocking=True)
-        msk = mask_all[s: s + args.eval_batch_size].to(device, non_blocking=True)
+    for s in range(0, ids_all.shape[0], batch_size):
+        ids = ids_all[s: s + batch_size].to(device, non_blocking=True)
+        msk = mask_all[s: s + batch_size].to(device, non_blocking=True)
         with autocast_ctx():
             txt_embs.append(model.encode_text(ids, msk).float())
     txt_embs = torch.cat(txt_embs, dim=0)

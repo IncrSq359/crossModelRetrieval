@@ -15,6 +15,11 @@ venv/
 /data/data_store
 !/data/raw/.gitkeep
 !/data/annotations/.gitkeep
+/data/annotations
+/tool/logs
+/docs
+/scratch
+data/
 
 # ---- 实验输出（缓存特征、Faiss 索引、评测结果等产物）----
 output/
