@@ -1,7 +1,7 @@
 """线上口径基准：小批量查询 对 全量图库。
 
 src/evaluate.py 把整个划分一次算完求召回；这里按线上节奏逐批计时，
-报告一批的耗时、每请求成本与吞吐，图库保持全量以还原真实检索开销。
+报告批耗时、每请求成本与吞吐，图库保持全量以还原真实检索开销。
 """
 
 import time
@@ -9,7 +9,10 @@ import time
 import numpy as np
 import torch
 
+from ..data.dataset import ImageListDataset, val_transform
 from ..utils.env_check import autocast_ctx
+
+RECALL_KEYS = ("T2I@1", "T2I@5", "T2I@10", "I2T@1", "I2T@5", "I2T@10")
 
 
 def _sync(device):
@@ -38,7 +41,7 @@ def _one_pass(model, gallery, ids, mask, bs, device, amp_dtype, k):
 @torch.no_grad()
 def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=10,
                   device=None, amp_dtype=None, warmup=1, repeats=1):
-    """逐批编码查询并在全量图库上检索，统计批耗时、每请求成本与吞吐。
+    """文本查询：逐批编码并在全量图库上检索。
 
     Args:
         model: DualTowerModel，已加速且在 device 上。
@@ -87,17 +90,118 @@ def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=
     return rows
 
 
+@torch.no_grad()
+def _image_pass(model, gallery, ds, bs, limit, device, amp_dtype, k):
+    """跑完查询集，返回 ([总耗时 ms], [解码 ms], [GPU ms], topk 索引)。"""
+    n = len(ds) if not limit else min(limit, len(ds))
+    totals, decs, gpus, tops = [], [], [], []
+    for s in range(0, n, bs):
+        e = min(s + bs, n)
+        _sync(device)
+        t0 = time.perf_counter()
+        batch = torch.stack([ds[i] for i in range(s, e)])  # CPU 解码 + 预处理
+        t1 = time.perf_counter()
+        batch = batch.to(device, non_blocking=True)
+        with autocast_ctx(device, amp_dtype):
+            q = model.encode_image(batch).float()
+        top = (q @ gallery.T).topk(k, dim=1).indices
+        _sync(device)
+        t2 = time.perf_counter()
+        totals.append((t2 - t0) * 1000.0)
+        decs.append((t1 - t0) * 1000.0)
+        gpus.append((t2 - t1) * 1000.0)
+        tops.append(top.cpu())
+    return totals, decs, gpus, torch.cat(tops, 0)
+
+
+@torch.no_grad()
+def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
+                        batch_sizes=(1, 8, 32), k=10, device=None, amp_dtype=None,
+                        warmup=1, repeats=1):
+    """图像查询：解码 → 编码 → 在 caption 图库上检索。
+
+    Args:
+        model: DualTowerModel，已加速且在 device 上。
+        gallery: caption 图库 embedding [N, d]，已在 device 上。
+        filenames: 查询图片清单（须都在图库图片集合内）。
+        images_path: 图片目录。
+        cap_img: 每条 caption 所属图片的图库行号 [N]。
+        q_img: 每张查询图片的图库行号 [Q]。
+        batch_sizes: 要扫描的查询批大小。
+        k: 检索返回条数。
+        device: 计算设备。
+        amp_dtype: autocast dtype。
+        warmup: 每种批大小先空跑几轮。
+        repeats: 查询集重复轮数。
+    Returns:
+        [{'batch_size','n_queries','qps','us_per_req','batch_p50_ms','batch_p99_ms',
+          'decode_p50_ms','gpu_p50_ms','I2T@k'...}, ...]
+    """
+    ds = ImageListDataset(filenames, images_path, val_transform())
+    n = len(ds)
+    rows = []
+    for bs in batch_sizes:
+        head = min(bs, n)
+        for _ in range(warmup):
+            _image_pass(model, gallery, ds, head, head, device, amp_dtype, k)
+
+        totals, decs, gpus, top = [], [], [], None
+        for _ in range(repeats):
+            t, d, g, top = _image_pass(model, gallery, ds, bs, 0, device, amp_dtype, k)
+            totals += t
+            decs += d
+            gpus += g
+
+        totals = np.asarray(totals, dtype=np.float64)
+        row = {
+            "batch_size": bs,
+            "n_queries": repeats * n,
+            "qps": round(repeats * n / (totals.sum() / 1000.0), 1),
+            "us_per_req": round(totals.sum() * 1000.0 / (repeats * n), 1),
+            "batch_p50_ms": round(float(np.percentile(totals, 50)), 2),
+            "batch_p99_ms": round(float(np.percentile(totals, 99)), 2),
+            "decode_p50_ms": round(float(np.percentile(decs, 50)), 2),
+            "gpu_p50_ms": round(float(np.percentile(gpus, 50)), 2),
+        }
+        if top is not None:
+            for kk in (1, 5, 10):
+                if kk <= k:
+                    pred = cap_img[top[:, :kk]]  # [Q, kk] 每条结果的所属图片
+                    hit = (pred == q_img[:, None]).any(dim=1)
+                    row[f"I2T@{kk}"] = round(float(hit.float().mean()), 4)
+        rows.append(row)
+    return rows
+
+
 def print_report(rows, note=""):
     """打印基准结果表。"""
     if note:
         print(f"[note] {note}")
-    keys = [k for k in ("T2I@1", "T2I@5", "T2I@10") if k in rows[0]]
+    rec = [k for k in RECALL_KEYS if k in rows[0]]
+    split = ["解码P50", "GPU_P50"] if "decode_p50_ms" in rows[0] else []
     head = (f"{'batch':>6}{'queries':>9}{'QPS':>10}{'us/req':>9}"
-            f"{'批P50(ms)':>12}{'批P99(ms)':>12}" + "".join(f"{k:>9}" for k in keys))
+            f"{'批P50(ms)':>12}{'批P99(ms)':>12}"
+            + "".join(f"{c:>10}" for c in split)
+            + "".join(f"{k:>9}" for k in rec))
     print(head)
     print("-" * len(head))
     for r in rows:
-        print(f"{r['batch_size']:>6}{r['n_queries']:>9}{r['qps']:>10.1f}"
-              f"{r['us_per_req']:>9.0f}{r['batch_p50_ms']:>12.2f}"
-              f"{r['batch_p99_ms']:>12.2f}"
-              + "".join(f"{r[k]:>9.4f}" for k in keys))
+        line = (f"{r['batch_size']:>6}{r['n_queries']:>9}{r['qps']:>10.1f}"
+                f"{r['us_per_req']:>9.0f}{r['batch_p50_ms']:>12.2f}"
+                f"{r['batch_p99_ms']:>12.2f}")
+        if split:
+            line += (f"{r['decode_p50_ms']:>10.2f}{r['gpu_p50_ms']:>10.2f}")
+        line += "".join(f"{r[k]:>9.4f}" for k in rec)
+        print(line)
+
+
+def print_quant_delta(base_rows, quant_rows):
+    """打印量化前后的每请求耗时与吞吐对比。"""
+    print("\n[对比] 每请求耗时 us/req，越大越慢")
+    for a, b in zip(base_rows, quant_rows):
+        speed = a["us_per_req"] / b["us_per_req"] if b["us_per_req"] else 0.0
+        print(f"  batch={a['batch_size']:>3}  {a['us_per_req']:>7.0f} → "
+              f"{b['us_per_req']:>7.0f} us  {speed:.2f}x   "
+              f"QPS {a['qps']:>7.1f} → {b['qps']:>7.1f}")
+    print("  (同一进程内两份模型同时驻留，计时可能偏慢；"
+          "精确对比请用 --quantize 与默认参数各单独跑一次)")

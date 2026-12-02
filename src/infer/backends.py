@@ -4,6 +4,7 @@
 TensorRT 需要额外安装 torch-tensorrt；缺失时 auto 回退到 eager。
 """
 
+import copy
 import importlib.util
 import warnings
 
@@ -53,7 +54,8 @@ def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=6
         同一个 model 对象。
     """
     if backend == "auto":
-        backend = "tensorrt" if trt_available() else "eager"
+        # TensorRT 首次编译要数分钟，默认不启用；要加速请显式 --backend tensorrt
+        backend = "eager"
 
     if backend == "eager":
         return model
@@ -79,3 +81,20 @@ def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=6
         return model
 
     raise ValueError(f"未知 backend: {backend}")
+
+
+def quantize_weight_only(model, inplace=False):
+    """torchao int8 weight-only 量化，不需要标定数据。
+
+    只覆盖 nn.Linear，Conv2d 与词嵌入表保持 fp32。
+    Args:
+        model: DualTowerModel。
+        inplace: True 就地修改，False 先深拷贝。
+    Returns:
+        量化后的模型。
+    """
+    from torchao.quantization import Int8WeightOnlyConfig, quantize_
+
+    target = model if inplace else copy.deepcopy(model)
+    quantize_(target, Int8WeightOnlyConfig())
+    return target

@@ -6,8 +6,10 @@ from .dataset import (
     val_transform,
 )
 from .gallery_cache import (
+    build_caption_gallery,
     build_gallery,
     cache_signature,
+    ensure_caption_gallery,
     ensure_gallery,
     gallery_filenames,
     read_rows,
@@ -20,8 +22,10 @@ __all__ = [
     "ImageListDataset",
     "train_transform",
     "val_transform",
+    "build_caption_gallery",
     "build_gallery",
     "cache_signature",
+    "ensure_caption_gallery",
     "ensure_gallery",
     "gallery_filenames",
     "read_rows",

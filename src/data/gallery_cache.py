@@ -111,3 +111,64 @@ def ensure_gallery(model, filenames, images_path, stem, sig, rebuild=False,
     Path(str(stem) + ".json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return torch.from_numpy(emb), meta
+
+
+@torch.no_grad()
+def build_caption_gallery(model, rows, filenames, stem, tokenizer, max_len=32,
+                          batch_size=256, device=None, amp_dtype=None):
+    """编码 caption 图库并落盘 <stem>.npy / <stem>_imgpos.npy / <stem>.json。
+
+    Args:
+        model: DualTowerModel，需已在 device 上。
+        rows: 图库内图片的 caption 行。
+        filenames: 图库图片清单，用来把每条 caption 映射回图片行号。
+        stem: 输出路径前缀（无扩展名）。
+        tokenizer: BertTokenizer。
+        max_len: 截断长度，需与训练一致。
+        batch_size: 编码批大小。
+        device: 计算设备。
+        amp_dtype: autocast dtype，None 关闭。
+    Returns:
+        (emb ndarray [N, d], img_pos ndarray [N] int64, meta dict)
+    """
+    stem = Path(stem)
+    pos = {fn: i for i, fn in enumerate(filenames)}
+    img_pos = np.asarray([pos[r["filename"]] for r in rows], dtype=np.int64)
+    chunks = []
+    t0 = time.perf_counter()
+    for s in range(0, len(rows), batch_size):
+        enc = tokenizer([r["caption"] for r in rows[s:s + batch_size]],
+                        padding="max_length", truncation=True, max_length=max_len,
+                        return_tensors="pt")
+        ids = enc["input_ids"].to(device)
+        msk = enc["attention_mask"].to(device)
+        with autocast_ctx(device, amp_dtype):
+            chunks.append(model.encode_text(ids, msk).float().cpu())
+    emb = torch.cat(chunks, 0).numpy()
+    meta = {"n": int(emb.shape[0]), "dim": int(emb.shape[1]), "kind": "caption",
+            "build_s": round(time.perf_counter() - t0, 2)}
+    np.save(str(stem) + ".npy", emb)
+    np.save(str(stem) + "_imgpos.npy", img_pos)
+    Path(str(stem) + ".json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return emb, img_pos, meta
+
+
+def ensure_caption_gallery(model, rows, filenames, stem, sig, tokenizer, max_len=32,
+                           batch_size=256, rebuild=False, device=None, amp_dtype=None):
+    """命中签名就加载缓存，否则重建。返回 (Tensor [N,d], Tensor [N] img_pos, meta)。"""
+    npy, js = Path(str(stem) + ".npy"), Path(str(stem) + ".json")
+    pos_npy = Path(str(stem) + "_imgpos.npy")
+    if not rebuild and npy.is_file() and js.is_file() and pos_npy.is_file():
+        meta = json.loads(js.read_text(encoding="utf-8"))
+        if meta.get("signature") == sig:
+            meta["cached"] = True
+            return (torch.from_numpy(np.load(str(npy))),
+                    torch.from_numpy(np.load(str(pos_npy))), meta)
+
+    emb, img_pos, meta = build_caption_gallery(model, rows, filenames, stem, tokenizer,
+                                               max_len, batch_size, device, amp_dtype)
+    meta.update(signature=sig, cached=False)
+    Path(str(stem) + ".json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return torch.from_numpy(emb), torch.from_numpy(img_pos), meta
