@@ -39,8 +39,8 @@ def parse_args(argv=None):
                    help="t2i=文本查图；i2t=图查文本（含 JPEG 解码开销）")
     p.add_argument("--query-size", type=int, default=64,
                    help="查询条数：t2i 是 caption 数，i2t 是图片数")
-    p.add_argument("--query-from", choices=["val", "train"], default="val",
-                   help="t2i 查询取自哪个划分；与图库同划分时可算召回")
+    p.add_argument("--query-from", choices=["auto", "val", "train"], default="auto",
+                   help="t2i 查询取自哪个划分；auto=与图库一致（这样才有召回）")
     p.add_argument("--batch-sizes", default="1,8,32", help="查询批大小，逗号分隔")
     p.add_argument("--repeats", type=int, default=1, help="查询集重复轮数")
     p.add_argument("--backend", choices=["auto", "eager", "compile", "tensorrt"],
@@ -72,8 +72,9 @@ def _pick(data, split):
 def run(args):
     device = pick_device(args.device)
     amp = pick_amp(args.amp, device)
+    query_from = args.gallery_split if args.query_from == "auto" else args.query_from
     csv_path, images_path = _pick(args.data, args.gallery_split)
-    query_csv, _ = _pick(args.data, args.query_from)
+    query_csv, _ = _pick(args.data, query_from)
     if not Path(csv_path).is_file():
         raise SystemExit(f"缺少图库标注 {csv_path}；COCO 只在云端，本机请用 --data flickr")
 
@@ -112,8 +113,9 @@ def run(args):
         "cache_dir": cache_dir, "rows": rows, "filenames": filenames,
         "images_path": images_path, "device": device, "amp": amp,
         "sizes": [int(x) for x in args.batch_sizes.split(",") if x.strip()],
-        "same_split": same_split,
+        "same_split": same_split, "n_all": len(gallery_filenames(rows, 0)),
         "query_rows": rows if same_split else read_rows(query_csv),
+        "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),
     }
 

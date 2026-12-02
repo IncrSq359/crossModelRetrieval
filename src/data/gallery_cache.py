@@ -2,6 +2,10 @@
 
 线上只编码查询，图库 embedding 属于离线产物。每次评估都重算一遍既慢又没意义，
 所以这里把图库 embedding 落成 .npy + .json；签名不匹配时自动重建。
+
+图库清单永远按图片出现顺序取前缀，所以「前 N 张」的 embedding 必然是
+「全量」embedding 的前若干行（caption 图库按 imgpos 筛）。限量请求因此
+可以直接切全量缓存，不必重建。
 """
 
 import csv
@@ -59,6 +63,70 @@ def cache_signature(ckpt_path, max_len, embed_dim, limit, n_files):
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def _read_meta(stem):
+    js = Path(str(stem) + ".json")
+    return json.loads(js.read_text(encoding="utf-8")) if js.is_file() else None
+
+
+def find_reusable(cache_dir, prefix, n_needed, n_all, sig_for):
+    """找一份行数不少于 n_needed 的同类缓存，用来切片而不是重建。
+
+    Args:
+        cache_dir: 缓存目录。
+        prefix: 文件名前缀，形如 "gallery_flickr_train"。
+        n_needed: 本次请求的图库行数。
+        n_all: 该划分的全量行数（用来判断候选是否为全量缓存）。
+        sig_for: 由 (limit, n) 生成签名，用来校验候选缓存是否仍然有效。
+    Returns:
+        (stem, sig) 或 None。返回最小的那个可用候选，避免切太多。
+    """
+    best = None
+    for js in Path(cache_dir).glob(f"{prefix}_*.json"):
+        try:
+            count = int(js.stem.rsplit("_", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if count <= n_needed:
+            continue
+        sig = sig_for(0 if count == n_all else count, count)
+        if (_read_meta(js.with_suffix("")) or {}).get("signature") != sig:
+            continue
+        if best is None or count < best[0]:
+            best = (count, js.with_suffix(""), sig)
+    return None if best is None else (best[1], best[2])
+
+
+def _load_prefix(stem, sig, n):
+    """图片图库缓存命中时取前 n 行；清单是前缀关系，切片精确。"""
+    npy = Path(str(stem) + ".npy")
+    meta = _read_meta(stem)
+    if meta is None or not npy.is_file():
+        return None
+    if meta.get("signature") != sig or int(meta.get("n", 0)) < n:
+        return None
+    emb = np.array(np.load(str(npy), mmap_mode="r")[:n])
+    sliced = int(meta["n"]) > n
+    meta.update(cached=True, source="切片" if sliced else "命中缓存")
+    return torch.from_numpy(emb), meta
+
+
+def _load_caption_prefix(stem, sig, n_img):
+    """caption 图库缓存命中时筛出属于前 n_img 张图的 caption（按 imgpos 判，不依赖 CSV 顺序）。"""
+    npy = Path(str(stem) + ".npy")
+    pos_npy = Path(str(stem) + "_imgpos.npy")
+    meta = _read_meta(stem)
+    if meta is None or not npy.is_file() or not pos_npy.is_file():
+        return None
+    if meta.get("signature") != sig:
+        return None
+    img_pos = np.load(str(pos_npy))
+    keep = np.flatnonzero(img_pos < n_img)
+    emb = np.array(np.load(str(npy), mmap_mode="r")[keep])
+    sliced = len(keep) < len(img_pos)
+    meta.update(cached=True, n=int(len(keep)), source="切片" if sliced else "命中缓存")
+    return torch.from_numpy(emb), torch.from_numpy(img_pos[keep]), meta
+
+
 @torch.no_grad()
 def build_gallery(model, filenames, images_path, stem, batch_size=128,
                   device=None, amp_dtype=None, workers=0):
@@ -96,18 +164,23 @@ def build_gallery(model, filenames, images_path, stem, batch_size=128,
 
 
 def ensure_gallery(model, filenames, images_path, stem, sig, rebuild=False,
-                   batch_size=128, device=None, amp_dtype=None, workers=0):
-    """命中签名就加载缓存，否则重建。返回 (Tensor [N, d], meta)。"""
-    npy, js = Path(str(stem) + ".npy"), Path(str(stem) + ".json")
-    if not rebuild and npy.is_file() and js.is_file():
-        meta = json.loads(js.read_text(encoding="utf-8"))
-        if meta.get("signature") == sig:
-            meta["cached"] = True
-            return torch.from_numpy(np.load(str(npy))), meta
+                   batch_size=128, device=None, amp_dtype=None, workers=0, full=None):
+    """命中签名就加载缓存，否则重建。返回 (Tensor [N, d], meta)。
+
+    Args:
+        full: 可选的 (全量 stem, 全量签名)。限量缓存不存在时优先切它，避免重建。
+    """
+    n = len(filenames)
+    if not rebuild:
+        hit = _load_prefix(stem, sig, n)
+        if hit is None and full is not None:
+            hit = _load_prefix(full[0], full[1], n)
+        if hit is not None:
+            return hit
 
     emb, meta = build_gallery(model, filenames, images_path, stem, batch_size,
                               device, amp_dtype, workers)
-    meta.update(signature=sig, cached=False)
+    meta.update(signature=sig, cached=False, source="新建")
     Path(str(stem) + ".json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return torch.from_numpy(emb), meta
@@ -155,20 +228,24 @@ def build_caption_gallery(model, rows, filenames, stem, tokenizer, max_len=32,
 
 
 def ensure_caption_gallery(model, rows, filenames, stem, sig, tokenizer, max_len=32,
-                           batch_size=256, rebuild=False, device=None, amp_dtype=None):
-    """命中签名就加载缓存，否则重建。返回 (Tensor [N,d], Tensor [N] img_pos, meta)。"""
-    npy, js = Path(str(stem) + ".npy"), Path(str(stem) + ".json")
-    pos_npy = Path(str(stem) + "_imgpos.npy")
-    if not rebuild and npy.is_file() and js.is_file() and pos_npy.is_file():
-        meta = json.loads(js.read_text(encoding="utf-8"))
-        if meta.get("signature") == sig:
-            meta["cached"] = True
-            return (torch.from_numpy(np.load(str(npy))),
-                    torch.from_numpy(np.load(str(pos_npy))), meta)
+                           batch_size=256, rebuild=False, device=None, amp_dtype=None,
+                           full=None):
+    """命中签名就加载缓存，否则重建。返回 (Tensor [N,d], Tensor [N] img_pos, meta)。
+
+    Args:
+        full: 可选的 (全量 stem, 全量签名)。限量缓存不存在时优先按 imgpos 切它。
+    """
+    n = len(filenames)
+    if not rebuild:
+        hit = _load_caption_prefix(stem, sig, n)
+        if hit is None and full is not None:
+            hit = _load_caption_prefix(full[0], full[1], n)
+        if hit is not None:
+            return hit
 
     emb, img_pos, meta = build_caption_gallery(model, rows, filenames, stem, tokenizer,
                                                max_len, batch_size, device, amp_dtype)
-    meta.update(signature=sig, cached=False)
+    meta.update(signature=sig, cached=False, source="新建")
     Path(str(stem) + ".json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return torch.from_numpy(emb), torch.from_numpy(img_pos), meta
