@@ -11,6 +11,7 @@ from torchvision.transforms import v2 as transforms
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
+
 class CreateDataset(Dataset):
     def __init__(self, csv_path, images_path, transform, tokenizer, maxLen=32, pretokenize=False):
         """
@@ -65,7 +66,7 @@ class CreateDataset(Dataset):
     def __getitem__(self, index):
         row = self.rows[index]
         image_path = self.images_path/row["filename"]
-        image = decode_jpeg(image_path,mode="RGB",device="cuda")
+        image = decode_jpeg(image_path, mode="RGB", device="cuda")
         image = self.transform(image)
         if self.input_ids is not None:
             return image, self.input_ids[index], self.attention_mask[index], str(image_path)
@@ -90,41 +91,41 @@ class ImageListDataset(Dataset):
         transform: 预处理流水线（评估时应使用确定性的 get_image_transform）。
     """
 
-    def __init__(self,filenames,images_dir,transform):
-        self.filenames=list(filenames)
-        self.images_dir=Path(images_dir)
-        self.transform=transform
-
+    def __init__(self, filenames, images_dir, transform):
+        self.filenames = list(filenames)
+        self.images_dir = Path(images_dir)
+        self.transform = transform
 
     def __len__(self):
         return len(self.filenames)
 
-    def __getitem__(self,idx):
+    def __getitem__(self, idx):
         path = self.images_dir/self.filenames[idx]
-        image=decode_jpeg(path,mode="RGB",device="cpu")
+        image = decode_jpeg(path, mode="RGB", device="cpu")
         return self.transform(image)
 
+
 @torch.no_grad()
-def load_Image_List(root,names,transform,device,thread=4):
+def load_Image_List(root, names, transform, device, thread=4):
     img_paths = [root/name for name in names]
-    if thread<=1 or len(img_paths)<=1:
-        imgs = decode_jpeg(img_paths,mode="RGB",device=device)
-        if isinstance(imgs,torch.Tensor):
+    if thread <= 1 or len(img_paths) <= 1:
+        imgs = decode_jpeg(img_paths, mode="RGB", device=device)
+        if isinstance(imgs, torch.Tensor):
             imgs = [imgs]
     else:
         size = (len(img_paths)+thread-1)//thread
-        chunks = [img_paths[i:i+size]for i in range(0,len(img_paths),size)]
+        chunks = [img_paths[i:i+size]for i in range(0, len(img_paths), size)]
         with ThreadPoolExecutor(len(chunks)) as ex:
-            outs = list(ex.map(lambda c:decode_jpeg(c,mode="RGB",device=device),chunks))
-        imgs = [img for o in outs for img in o ]
-    trans1 = transforms.Compose(transforms.Resize(256),
-            transforms.CenterCrop(224))
-    sta =  torch.stack([trans1(img) for img in imgs])
+            outs = list(ex.map(lambda c: decode_jpeg(
+                c, mode="RGB", device=device), chunks))
+        imgs = [img for o in outs for img in o]
+    trans1 = transforms.Compose([transforms.Resize(256),
+                                 transforms.CenterCrop(224)])
+    sta = torch.stack([trans1(img) for img in imgs])
     sta = sta.float().div_(255.0)
-    mean = torch.tensor(IMAGENET_MEAN).view(1,3,1,1)
-    std = torch.tensor(IMAGENET_STD).view(1,3,1,1)
+    mean = torch.tensor(IMAGENET_MEAN).view(1, 3, 1, 1)
+    std = torch.tensor(IMAGENET_STD).view(1, 3, 1, 1)
     return (sta-mean.to(sta.device))/std.to(sta.device)
-        
 
 
 class BatchSampler(Sampler):
@@ -200,10 +201,11 @@ def train_transform(scale_min=0.6, flipP=0.5):
     return transforms.Compose([
         transforms.RandomResizedCrop(224, scale=(scale_min, 1.0)),
         transforms.RandomHorizontalFlip(flipP),
-        transforms.ToDtype(torch.float32,scale=True),
+        transforms.ToDtype(torch.float32, scale=True),
         transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
     ])
-    
+
+
 def val_transform():
     """构建标准的图像预处理流水线。
 
@@ -214,30 +216,36 @@ def val_transform():
     Returns:
         torchvision.transforms.Compose 流水线；调用时传入 PIL 图像即可得到张量。
     """
-    transform=transforms.Compose([
+    transform = transforms.Compose([
         transforms.Resize(256),
         transforms.CenterCrop(224),
-        transforms.ToDtype(torch.float32,scale=True),
-        transforms.Normalize(mean=IMAGENET_MEAN,std=IMAGENET_STD),
+        transforms.ToDtype(torch.float32, scale=True),
+        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
     ])
     return transform
-def make_one_caption_batches(dataset,batch_size,seed):
-    rng=random.Random(seed)
-    groups={}
-    for idx,row in enumerate(dataset.rows):
-        groups.setdefault(row["filename"],[]).append(idx)
-    chosen=[rng.choice(indices) for indices in groups.values()]
+
+
+def make_one_caption_batches(dataset, batch_size, seed):
+    rng = random.Random(seed)
+    groups = {}
+    for idx, row in enumerate(dataset.rows):
+        groups.setdefault(row["filename"], []).append(idx)
+    chosen = [rng.choice(indices) for indices in groups.values()]
     rng.shuffle(chosen)
-    batches=[]
-    for start in range(0,len(chosen),batch_size):
-        batch =chosen[start:start+batch_size]
-        if len(batch)==batch_size:
+    batches = []
+    for start in range(0, len(chosen), batch_size):
+        batch = chosen[start:start+batch_size]
+        if len(batch) == batch_size:
             batches.append(batch)
     return batches
 
+
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMG_PATH = os.path.join(PROJECT_ROOT, "output", "features", "image_features.pth")
-TXT_PATH = os.path.join(PROJECT_ROOT, "output", "features", "text_features_v2.pth")
+IMG_PATH = os.path.join(PROJECT_ROOT, "output",
+                        "features", "image_features.pth")
+TXT_PATH = os.path.join(PROJECT_ROOT, "output",
+                        "features", "text_features_v2.pth")
+
 
 def load_data(img_path=IMG_PATH, txt_path=TXT_PATH):
     """加载缓存特征，并建好训练 / 评估要用的索引。
@@ -295,6 +303,7 @@ def load_data(img_path=IMG_PATH, txt_path=TXT_PATH):
         "val_img_rows": val_img_rows,
     }
 
+
 def load_projection(path: str):
     """加载训练好的投影层权重。
 
@@ -306,8 +315,10 @@ def load_projection(path: str):
     """
     ckpt = torch.load(path, map_location="cpu")
 
-    proj_img = nn.Linear(ckpt["proj_img"]["weight"].shape[1], ckpt["embed_dim"])
-    proj_txt = nn.Linear(ckpt["proj_txt"]["weight"].shape[1], ckpt["embed_dim"])
+    proj_img = nn.Linear(
+        ckpt["proj_img"]["weight"].shape[1], ckpt["embed_dim"])
+    proj_txt = nn.Linear(
+        ckpt["proj_txt"]["weight"].shape[1], ckpt["embed_dim"])
 
     proj_img.load_state_dict(ckpt["proj_img"])
     proj_txt.load_state_dict(ckpt["proj_txt"])
