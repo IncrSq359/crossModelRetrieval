@@ -17,7 +17,13 @@ QUANT_CFG = {"int8": "INT8_DEFAULT_CFG", "fp8": "FP8_DEFAULT_CFG"}
 def triton_available():
     """torch.compile 的 inductor 后端依赖 triton。"""
     return importlib.util.find_spec("triton") is not None
-
+def trt_available():
+    """是否装了 torch-tensorrt。"""
+    try:
+        import torch_tensorrt
+        return True
+    except Exception:
+        return False
 
 def _trt_input(min_shape, opt_shape, max_shape, dtype):
     """构造 torch_tensorrt.Input 的动态形状规格。"""
