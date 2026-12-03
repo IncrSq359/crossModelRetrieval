@@ -2,6 +2,7 @@ import csv
 import os
 import random
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from torchcodec.decoders import decode_jpeg
 import torch
 from torch import nn
@@ -104,12 +105,26 @@ class ImageListDataset(Dataset):
         return self.transform(image)
 
 @torch.no_grad()
-def load_Image_List(root,names,transform,device):
-    img_paths = list(root/name for name in names)
-    imgs = decode_jpeg(img_paths,mode="RGB",device=device)
-    if isinstance(imgs,torch.Tensor):
-        imgs = [imgs]
-    return torch.stack([transform(img) for img in imgs])    
+def load_Image_List(root,names,transform,device,thread=4):
+    img_paths = [root/name for name in names]
+    if thread<=1 or len(img_paths)<=1:
+        imgs = decode_jpeg(img_paths,mode="RGB",device=device)
+        if isinstance(imgs,torch.Tensor):
+            imgs = [imgs]
+    else:
+        size = (len(img_paths)+thread-1)//thread
+        chunks = [img_paths[i:i+size]for i in range(0,len(img_paths),size)]
+        with ThreadPoolExecutor(len(chunks)) as ex:
+            outs = list(ex.map(lambda c:decode_jpeg(c,mode="RGB",device=device),chunks))
+        imgs = [img for o in outs for img in o ]
+    trans1 = transforms.Compose(transforms.Resize(256),
+            transforms.CenterCrop(224))
+    sta =  torch.stack([trans1(img) for img in imgs])
+    sta = sta.float().div_(255.0)
+    mean = torch.tensor(IMAGENET_MEAN).view(1,3,1,1)
+    std = torch.tensor(IMAGENET_STD).view(1,3,1,1)
+    return (sta-mean.to(sta.device))/std.to(sta.device)
+        
 
 
 class BatchSampler(Sampler):
