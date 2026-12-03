@@ -109,23 +109,21 @@ def run(args):
           f"proj={'MLP' if meta['proj_mlp'] else 'Linear'} "
           f"参数={meta['n_params'] / 1e6:.1f}M")
 
-    calib = None
-    if backend == "tensorrt" and args.trt_quant != "none":
-        from src.data.dataset import load_Image_List, val_transform
-        x = load_Image_List(Path(images_path), filenames[:args.calib_size],
-                            val_transform(), device, 4)
-        calib = [x[i:i + 32] for i in range(0, x.shape[0], 32)]
-        print(f"[calib] {x.shape[0]} 张校准图，{len(calib)} 个批")
-
     # ---------- 变体：原样 / 量化 ----------
     variants = [("origin", model)]
     if args.compare_quant:
         variants.append(("int8", quantize_weight_only(model)))
     elif args.quantize:
         variants = [("int8", quantize_weight_only(model))]
-
+    calib = None
     backend = args.backend
     sizes = [int(x) for x in args.batch_sizes.split(",") if x.strip()]
+    if backend == "tensorrt" and args.trt_quant != "none":
+        from src.data.dataset import load_Image_List, val_transform
+        x = load_Image_List(Path(images_path), filenames[:args.calib_size],
+                            val_transform(), device, 4)
+        calib = [x[i:i + 32] for i in range(0, x.shape[0], 32)]
+        print(f"[calib] {x.shape[0]} 张校准图，{len(calib)} 个批")
     # torchao 量化层用自定义 kernel，TensorRT 无法编译
     if backend == "tensorrt" and (args.quantize or args.compare_quant):
         print("[warn] torchao 量化与 TensorRT 不兼容，本次改用 eager")
