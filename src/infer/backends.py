@@ -37,6 +37,17 @@ def _trt_compile(module, inputs):
     return torch_tensorrt.compile(module, ir="dynamo", inputs=inputs,
                                   enabled_precisions={torch.float32, torch.bfloat16})
 
+def _disable_constant_fold():
+    """摘掉 torch_tensorrt 的 constant_fold pass。
+
+    它会求值 torch.ops.tensorrt.quantize_op，而该 op 依赖 ModelOpt 的 CUDA 扩展；
+    本环境（py3.13 + CUDA13）没有预编译扩展，求值即崩。这个 pass 只是编译期优化，
+    跳过它没有功能损失。
+    """
+    from torch_tensorrt.dynamo.lowering.passes import ATEN_POST_LOWERING_PASSES as A
+    names = [getattr(p, "__name__", str(p)) for p in A.passes]
+    if "constant_fold" in names:
+        A.remove_pass_with_index(names.index("constant_fold"))
 
 def _trt_compile_quantized(module, inputs, calib, kind="int8"):
     """ModelOpt PTQ + TensorRT 编译。
@@ -51,7 +62,8 @@ def _trt_compile_quantized(module, inputs, calib, kind="int8"):
     cfg = getattr(mtq, QUANT_CFG[kind], None)
     if cfg is None:
         raise RuntimeError(f"当前 modelopt 没有 {QUANT_CFG[kind]}")
-
+    
+    _disable_constant_fold()
     def calibrate(m):
         m.eval()
         with torch.no_grad():
