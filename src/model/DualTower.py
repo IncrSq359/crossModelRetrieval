@@ -70,7 +70,7 @@ class DualTowerModel(nn.Module):
         last_hidden = self.bert(input_ids, attention_mask)
         cls_feat = last_hidden[:, 0, :]
         mean_feat = masked_mean_pool(last_hidden, attention_mask)
-        txt_feat = torch.cat([cls_feat, mean_feat], 1)
+        txt_feat = torch.cat([mean_feat,cls_feat], 1)
         txt_feat = self.dropout(txt_feat)
         return F.normalize(self.proj_txt(txt_feat), dim=1, p=2)
 
