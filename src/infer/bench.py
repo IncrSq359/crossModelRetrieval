@@ -181,21 +181,33 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
                 _image_pass(model, gallery, filenames, images_path, val_transform(),
                             ds, head, head, device, amp_dtype, k, decode, threads, workers)
 
+        # CPU 多进程路径下，每轮的头两批用于填充预取队列，不计入稳态统计
+        skip = 2 if (decode == "cpu" and workers > 0) else 0
         totals, decs, gpus, top = [], [], [], None
+        n_used = 0
         for _ in range(repeats):
             t, d, g, top = _image_pass(
                 model, gallery, filenames, images_path, val_transform(), ds, bs, 0,
                 device, amp_dtype, k, decode, threads, workers)
+            if skip and len(t) > skip + 2:
+                t, d, g = t[skip:], d[skip:], g[skip:]
+                n_used += n - skip * bs
+            else:
+                n_used += n
             totals += t
             decs += d
             gpus += g
 
         totals = np.asarray(totals, dtype=np.float64)
+        slow = int(totals.argmax())
+        if len(totals) > 4 and totals[slow] > 10 * np.median(totals):
+            print(f"  [warn] 第 {slow} 个批 {totals[slow]:.0f} ms = 中位数的 "
+                  f"{totals[slow] / np.median(totals):.0f}x，请确认是否为管线填充")
         row = {
             "batch_size": bs,
-            "n_queries": repeats * n,
-            "qps": round(repeats * n / (totals.sum() / 1000.0), 1),
-            "us_per_req": round(totals.sum() * 1000.0 / (repeats * n), 1),
+            "n_queries": n_used,
+            "qps": round(n_used / (totals.sum() / 1000.0), 1),
+            "us_per_req": round(totals.sum() * 1000.0 / n_used, 1),
             "batch_p50_ms": round(float(np.percentile(totals, 50)), 2),
             "batch_p99_ms": round(float(np.percentile(totals, 99)), 2),
             "decode_p50_ms": round(float(np.percentile(decs, 50)), 2),
