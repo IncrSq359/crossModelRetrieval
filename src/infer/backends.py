@@ -12,7 +12,7 @@ import torch
 import torch_tensorrt
 import modelopt.torch.quantization as mtq
 from modelopt.torch.quantization.utils import export_torch_mode
-QUANT_CFG = {"int8": "INT8_DEFAULT_CFG", "fp8": "FP8_DEFAULT_CFG"}
+QUANT_CFG = {"int8": "INT8_WEIGHT_ONLY_CFG", "fp8": "FP8_DEFAULT_CFG"}
 
 
 def triton_available():

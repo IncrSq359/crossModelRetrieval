@@ -343,9 +343,11 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
     }
     for kk, parts in hits.items():
         row[f"I2T@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
+    row["batch_mean_ms"] = round(clock / max(batches, 1) * 1000.0, 2)
     for kk, v in seg.items():
         if v:
             row[f"seg_{kk}"] = round(float(np.median(v)), 2)
+            row[f"seg_{kk}_p90"] = round(float(np.percentile(v, 90)), 2)
     return [row]
 
 
@@ -367,9 +369,24 @@ def print_report(rows, note=""):
                   + "".join(f"{r[k]:>9.4f}" for k in rec))
         if "seg_wait" in rows[0]:
             s = rows[0]
-            print(f"[分解] 每批中位数：取数 {s['seg_wait']:.1f} | 拼接 {s['seg_cat']:.1f}"
-                  f" | H2D {s['seg_h2d']:.1f} | 编码 {s['seg_encode']:.1f}"
-                  f" | 检索 {s['seg_search']:.1f} ms")
+            segs = [("wait", "取数"), ("cat", "拼接"), ("h2d", "H2D"),
+                    ("encode", "编码"), ("search", "检索")]
+            med, p90, tot = [], [], 0.0
+            for key, lab in segs:
+                mv = s.get("seg_" + key)
+                if mv is None:
+                    continue
+                med.append("%s %.1f" % (lab, mv))
+                tot += mv
+                pv = s.get("seg_" + key + "_p90")
+                if pv is not None:
+                    p90.append("%s %.1f" % (lab, pv))
+            print("[分解] 中位数：" + " | ".join(med) + "   (合计 %.1f ms)" % tot)
+            print("        P90   ：" + " | ".join(p90))
+            mean_ms = s.get("batch_mean_ms")
+            if mean_ms:
+                print("        平均每批 %.1f ms = 中位合计的 %.1f 倍"
+                      "（>2 说明尾部主导）" % (mean_ms, mean_ms / max(tot, 1e-6)))
         return
     rec = [k for k in RECALL_KEYS if k in rows[0]]
     split = ["解码P50", "GPU_P50"] if "decode_p50_ms" in rows[0] else []
