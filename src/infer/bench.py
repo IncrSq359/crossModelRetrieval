@@ -181,8 +181,9 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
                 _image_pass(model, gallery, filenames, images_path, val_transform(),
                             ds, head, head, device, amp_dtype, k, decode, threads, workers)
 
-        # CPU 多进程路径下，每轮的头两批用于填充预取队列，不计入稳态统计
-        skip = 2 if (decode == "cpu" and workers > 0) else 0
+        # CPU 多进程路径下，每轮开头的若干批用于填充预取队列，不计入稳态统计。
+        # 实测 8 workers 时填充期约 3~4 个批，取 4 留余量。
+        skip = 4 if (decode == "cpu" and workers > 0) else 0
         totals, decs, gpus, top = [], [], [], None
         n_used = 0
         for _ in range(repeats):
@@ -223,10 +224,100 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
     return rows
 
 
+@torch.no_grad()
+def _serve_batch(model, gallery, root, names, transform, device, amp_dtype, k, threads):
+    """同步处理一个小批，返回 (topk 索引, 端到端耗时 ms)。"""
+    _sync(device)
+    t0 = time.perf_counter()
+    batch = load_Image_List(root, names, transform, device, threads)
+    batch = batch.to(device, non_blocking=True)
+    with autocast_ctx(device, amp_dtype):
+        q = model.encode_image(batch).float()
+    top = (q @ gallery.T).topk(k, dim=1).indices
+    _sync(device)
+    return top.cpu(), (time.perf_counter() - t0) * 1000.0
+
+
+@torch.no_grad()
+def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
+                     qps=1000.0, duration_s=5.0, max_batch=64, max_wait_ms=20.0,
+                     k=10, device=None, amp_dtype=None, threads=4, seed=0):
+    """开环端到端模拟：泊松到达 + 攒批，统计单请求延迟。
+
+    服务耗时用真实前向测得，虚拟时钟按它推进，所以排队与背压是真的。
+    请求数超过查询图片数时循环复用。
+
+    Args:
+        qps: 目标到达率（每秒请求数）。
+        duration_s: 模拟时长，请求数 = qps * duration_s。
+        max_batch: 攒批上限。
+        max_wait_ms: 攒批等待上限（从这一批第一个请求到达算起）。
+        threads: GPU 解码的并发线程数。
+    Returns:
+        [一行统计 dict]，键含 p50/p90/p99/p999_ms、achieved_qps、I2T@k。
+    """
+    root = Path(images_path)
+    transform = val_transform()
+    n = len(filenames)
+    n_req = max(1, int(qps * duration_s))
+    arrivals = np.cumsum(np.random.default_rng(seed).exponential(1.0 / qps, n_req))
+
+    # 预热：让 TRT engine / 分配器进入稳态，不计入统计
+    _serve_batch(model, gallery, root, filenames[:min(max_batch, n)], transform,
+                 device, amp_dtype, k, threads)
+
+    lats, hits, batches, clock, i = [], {kk: [] for kk in (1, 5, 10) if kk <= k}, 0, 0.0, 0
+    while i < n_req:
+        t_start = max(clock, float(arrivals[i]))
+        deadline = t_start + max_wait_ms / 1000.0
+        j = i
+        while j < n_req and (j - i) < max_batch and arrivals[j] <= deadline:
+            j += 1
+        sel = [q % n for q in range(i, j)]
+        top, cost_ms = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
+                                    transform, device, amp_dtype, k, threads)
+        clock = t_start + cost_ms / 1000.0
+        lats.extend(clock - float(arrivals[q]) for q in range(i, j))
+        want = q_img[torch.tensor(sel)]
+        for kk in hits:
+            pred = cap_img[top[:, :kk]]
+            hits[kk].append((pred == want[:, None]).any(dim=1))
+        batches += 1
+        i = j
+
+    lat = np.asarray(lats) * 1000.0
+    row = {
+        "mode": "e2e", "target_qps": float(qps), "requests": n_req,
+        "batches": batches, "avg_batch": round(n_req / batches, 1),
+        "achieved_qps": round(n_req / max(clock, 1e-9), 1),
+        "p50_ms": round(float(np.percentile(lat, 50)), 2),
+        "p90_ms": round(float(np.percentile(lat, 90)), 2),
+        "p99_ms": round(float(np.percentile(lat, 99)), 2),
+        "p999_ms": round(float(np.percentile(lat, 99.9)), 2),
+        "max_ms": round(float(lat.max()), 2),
+    }
+    for kk, parts in hits.items():
+        row[f"I2T@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
+    return [row]
+
+
 def print_report(rows, note=""):
     """打印基准结果表。"""
     if note:
         print(f"[note] {note}")
+    if rows and rows[0].get("mode") == "e2e":
+        rec = [k for k in RECALL_KEYS if k in rows[0]]
+        head = (f"{'目标QPS':>9}{'实际QPS':>9}{'请求数':>8}{'平均批':>8}"
+                f"{'P50':>9}{'P90':>9}{'P99':>9}{'P99.9':>9}{'max':>9}"
+                + "".join(f"{k:>9}" for k in rec) + "   (ms)")
+        print(head)
+        print("-" * (len(head) + 4))
+        for r in rows:
+            print(f"{r['target_qps']:>9.0f}{r['achieved_qps']:>9.0f}{r['requests']:>8}"
+                  f"{r['avg_batch']:>8.1f}{r['p50_ms']:>9.2f}{r['p90_ms']:>9.2f}"
+                  f"{r['p99_ms']:>9.2f}{r['p999_ms']:>9.2f}{r['max_ms']:>9.2f}"
+                  + "".join(f"{r[k]:>9.4f}" for k in rec))
+        return
     rec = [k for k in RECALL_KEYS if k in rows[0]]
     split = ["解码P50", "GPU_P50"] if "decode_p50_ms" in rows[0] else []
     head = (f"{'batch':>6}{'queries':>9}{'QPS':>10}{'us/req':>9}"

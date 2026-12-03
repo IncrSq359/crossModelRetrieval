@@ -10,7 +10,7 @@ import torch
 
 from ..data import (cache_signature, ensure_caption_gallery, ensure_gallery,
                     find_reusable, sample_query_rows)
-from .bench import bench_image_queries, bench_queries
+from .bench import bench_end_to_end, bench_image_queries, bench_queries
 
 T2I_NOTE = ("召回是图库自身的自检索；批P* 是一整批的端到端耗时，"
             "线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)")
@@ -93,6 +93,14 @@ def i2t_spec(ctx, model):
     gallery_dev = gallery.to(ctx["device"])
 
     def run(mdl):
+        if a.qps_target > 0:      # 端到端到达模拟：输出单请求延迟
+            return bench_end_to_end(mdl, gallery_dev, qfiles, ctx["images_path"],
+                                    cap_img, q_img, qps=a.qps_target,
+                                    duration_s=a.duration,
+                                    max_batch=max(ctx["sizes"]),
+                                    max_wait_ms=a.max_wait_ms,
+                                    device=ctx["device"], amp_dtype=ctx["amp"],
+                                    threads=ctx["decode_threads"])
         return bench_image_queries(mdl, gallery_dev, qfiles, ctx["images_path"],
                                    cap_img, q_img, batch_sizes=ctx["sizes"],
                                    device=ctx["device"], amp_dtype=ctx["amp"],
@@ -100,4 +108,7 @@ def i2t_spec(ctx, model):
                                    threads=ctx["decode_threads"],
                                    workers=ctx["decode_workers"])
 
-    return {"title": "I2T 图查文本", "note": I2T_NOTE, "run": run}
+    note = (f"端到端模拟：泊松到达 {a.qps_target:.0f} QPS，"
+            f"攒批上限 {max(ctx['sizes'])} / {a.max_wait_ms:.0f}ms；"
+            f"P99 是单请求延迟（到达→结果）" if a.qps_target > 0 else I2T_NOTE)
+    return {"title": "I2T 图查文本", "note": note, "run": run}

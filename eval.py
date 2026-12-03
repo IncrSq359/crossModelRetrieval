@@ -53,6 +53,12 @@ def parse_args(argv=None):
                    help="GPU 解码时的并发线程数，1 表示串行")
     p.add_argument("--decode-workers", type=int, default=0,
                    help="CPU 解码的子进程数，>0 时与 GPU 编码重叠")
+    p.add_argument("--qps-target", type=float, default=0.0,
+                   help=">0 时改用端到端到达模拟，输出单请求 P50/P99")
+    p.add_argument("--duration", type=float, default=5.0,
+                   help="端到端模拟时长（秒），请求数 = qps-target * duration")
+    p.add_argument("--max-wait-ms", type=float, default=20.0,
+                   help="端到端模拟的攒批等待上限")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
     p.add_argument("--compare-quant", action=argparse.BooleanOptionalAction,
