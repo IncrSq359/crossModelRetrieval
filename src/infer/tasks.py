@@ -101,7 +101,8 @@ def i2t_spec(ctx, model):
                                     max_wait_ms=a.max_wait_ms,
                                     device=ctx["device"], amp_dtype=ctx["amp"],
                                     threads=ctx["decode_threads"],
-                                    workers=ctx["decode_workers"])
+                                    workers=ctx["decode_workers"],
+                                    pad_to=ctx["pad_batch"])
         return bench_image_queries(mdl, gallery_dev, qfiles, ctx["images_path"],
                                    cap_img, q_img, batch_sizes=ctx["sizes"],
                                    device=ctx["device"], amp_dtype=ctx["amp"],

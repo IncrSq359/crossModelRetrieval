@@ -60,6 +60,8 @@ def parse_args(argv=None):
                    help="端到端模拟时长（秒），请求数 = qps-target * duration")
     p.add_argument("--max-wait-ms", type=float, default=20.0,
                    help="端到端模拟的攒批等待上限")
+    p.add_argument("--pad-batch", type=int, default=0,
+                   help="把每批补齐到这个倍数的固定尺寸；0=关闭")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
     p.add_argument(
@@ -148,7 +150,8 @@ def run(args):
         "workers": resolve_workers(args.workers),
         "decode": args.decode,
         "decode_threads": args.decode_threads,
-        "decode_workers": args.decode_workers
+        "decode_workers": args.decode_workers,
+        "pad_batch": args.pad_batch
     }
 
     # ---------- 基准 ----------

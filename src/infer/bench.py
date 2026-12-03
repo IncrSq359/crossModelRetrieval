@@ -241,7 +241,8 @@ def _serve_batch(model, gallery, root, names, transform, device, amp_dtype, k, t
 @torch.no_grad()
 def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                      qps=1000.0, duration_s=5.0, max_batch=64, max_wait_ms=20.0,
-                     k=10, device=None, amp_dtype=None, threads=4, workers=0, seed=0):
+                     k=10, device=None, amp_dtype=None, threads=4, workers=0, pad_to=0,
+                     seed=0):
     """开环端到端模拟：泊松到达 + 攒批，统计单请求延迟。
 
     服务耗时用真实前向测得，虚拟时钟按它推进，所以排队与背压是真的。
@@ -291,7 +292,8 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         _sync(device)
         t0 = time.perf_counter()
         if buf is not None:                   # 预取路径：按切片取数，通常零拷贝
-            parts, need = [], j - i
+            n_need = j - i
+            parts, need = [], n_need
             while need > 0:
                 if buf.shape[0] == 0:
                     buf = next(src)
@@ -305,12 +307,18 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
             batch = batch.to(device, non_blocking=True)
             _sync(device)
             t3 = time.perf_counter()
+            if pad_to > 1 and n_need % pad_to:   # 补齐到固定批大小，稳住 TRT/topk 的 workspace
+                pad = pad_to - n_need % pad_to
+                idx = torch.arange(n_need + pad, device=device) % n_need
+                batch = batch[idx]
             with autocast_ctx(device, amp_dtype):
                 q = model.encode_image(batch).float()
             t4 = time.perf_counter()
             top = (q @ gallery.T).topk(k, dim=1).indices.cpu()
             _sync(device)
             t5 = time.perf_counter()
+            if top.shape[0] > n_need:
+                top = top[:n_need]
             seg["wait"].append((t1 - t0) * 1000.0)
             seg["cat"].append((t2 - t1) * 1000.0)
             seg["h2d"].append((t3 - t2) * 1000.0)
