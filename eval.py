@@ -119,7 +119,8 @@ def run(args):
         "query_rows": rows if same_split else read_rows(query_csv),
         "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),
-        "workers":resolve_workers(args.workers)
+        "workers":resolve_workers(args.workers),
+        "decode":args.decode
     }
 
     # ---------- 基准 ----------

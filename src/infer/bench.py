@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ..data.dataset import ImageListDataset, val_transform,load_Image_List
+from ..data.dataset import ImageListDataset, val_transform, load_Image_List
 from ..utils.env_check import autocast_ctx
 
 RECALL_KEYS = ("T2I@1", "T2I@5", "T2I@10", "I2T@1", "I2T@5", "I2T@10")
@@ -65,11 +65,13 @@ def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=
     for bs in batch_sizes:
         head = min(bs, n)
         for _ in range(warmup):
-            _one_pass(model, gallery, ids[:head], mask[:head], head, device, amp_dtype, k)
+            _one_pass(model, gallery, ids[:head],
+                      mask[:head], head, device, amp_dtype, k)
 
         samples, total_ms, top = [], 0.0, None
         for _ in range(repeats):
-            times, top = _one_pass(model, gallery, ids, mask, bs, device, amp_dtype, k)
+            times, top = _one_pass(model, gallery, ids,
+                                   mask, bs, device, amp_dtype, k)
             samples.extend(times)
             total_ms += sum(times)
 
@@ -92,7 +94,7 @@ def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=
 
 
 @torch.no_grad()
-def _image_pass(model, gallery, filenames,image_path,transform,ds, bs, limit, device, amp_dtype, k,decode="gpu"):
+def _image_pass(model, gallery, filenames, image_path, transform, ds, bs, limit, device, amp_dtype, k, decode="gpu"):
     """跑完查询集，返回 ([总耗时 ms], [解码 ms], [GPU ms], topk 索引)。"""
     n = len(ds) if not limit else min(limit, len(ds))
     totals, decs, gpus, tops = [], [], [], []
@@ -100,10 +102,11 @@ def _image_pass(model, gallery, filenames,image_path,transform,ds, bs, limit, de
         e = min(s + bs, n)
         _sync(device)
         t0 = time.perf_counter()
-        if decode=="gpu":
-            batch = load_Image_List(Path(image_path),filenames[s:e],transform,device)
+        if decode == "gpu":
+            batch = load_Image_List(
+                Path(image_path), filenames[s:e], transform, device)
         else:
-            batch = torch.stack([ds[i] for i in range(s, e)]) 
+            batch = torch.stack([ds[i] for i in range(s, e)])
         _sync(device)
         t1 = time.perf_counter()
         batch = batch.to(device, non_blocking=True)
@@ -122,7 +125,7 @@ def _image_pass(model, gallery, filenames,image_path,transform,ds, bs, limit, de
 @torch.no_grad()
 def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
                         batch_sizes=(1, 8, 32), k=10, device=None, amp_dtype=None,
-                        warmup=1, repeats=1):
+                        warmup=1, repeats=1, decode="gpu"):
     """图像查询：解码 → 编码 → 在 caption 图库上检索。
 
     Args:
@@ -148,11 +151,13 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
     for bs in batch_sizes:
         head = min(bs, n)
         for _ in range(warmup):
-            _image_pass(model, gallery, ds, head, head, device, amp_dtype, k)
+            _image_pass(model, gallery, filenames, images_path, val_transform(
+            ), ds, head, head, device, amp_dtype, k, decode)
 
         totals, decs, gpus, top = [], [], [], None
         for _ in range(repeats):
-            t, d, g, top = _image_pass(model, gallery, ds, bs, 0, device, amp_dtype, k)
+            t, d, g, top = _image_pass(
+                model, gallery, filenames, images_path, val_transform(), ds, bs, 0, device, amp_dtype, k, decode)
             totals += t
             decs += d
             gpus += g
