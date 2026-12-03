@@ -241,7 +241,7 @@ def _serve_batch(model, gallery, root, names, transform, device, amp_dtype, k, t
 @torch.no_grad()
 def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                      qps=1000.0, duration_s=5.0, max_batch=64, max_wait_ms=20.0,
-                     k=10, device=None, amp_dtype=None, threads=4, seed=0):
+                     k=10, device=None, amp_dtype=None, threads=4, workers=0, seed=0):
     """开环端到端模拟：泊松到达 + 攒批，统计单请求延迟。
 
     服务耗时用真实前向测得，虚拟时钟按它推进，所以排队与背压是真的。
@@ -262,6 +262,20 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
     n_req = max(1, int(qps * duration_s))
     arrivals = np.cumsum(np.random.default_rng(seed).exponential(1.0 / qps, n_req))
 
+    # workers>0：用子进程并行解码并与 GPU 编码重叠，和真实服务一致；
+    # workers=0：退回 GPU 同步解码（保守估计）。
+    buf, src = None, None
+    if workers > 0:
+        names_cyc = [filenames[q % n] for q in range(n_req)]
+        ds = ImageListDataset(names_cyc, images_path, transform)
+        src = iter(DataLoader(ds, batch_size=max_batch, shuffle=False,
+                              num_workers=workers, pin_memory=True,
+                              persistent_workers=True, prefetch_factor=4))
+        buf = []
+        for _ in range(2):                    # 填满预取队列，不计入统计
+            ch = next(src)
+            buf.extend(ch[t] for t in range(ch.shape[0]))
+
     # 预热：让 TRT engine / 分配器进入稳态，不计入统计
     _serve_batch(model, gallery, root, filenames[:min(max_batch, n)], transform,
                  device, amp_dtype, k, threads)
@@ -274,8 +288,23 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         while j < n_req and (j - i) < max_batch and arrivals[j] <= deadline:
             j += 1
         sel = [q % n for q in range(i, j)]
-        top, cost_ms = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
-                                    transform, device, amp_dtype, k, threads)
+        _sync(device)
+        t0 = time.perf_counter()
+        if buf is not None:                   # 预取路径：取数据通常不阻塞
+            while len(buf) < (j - i):
+                ch = next(src)
+                buf.extend(ch[t] for t in range(ch.shape[0]))
+            batch = torch.stack(buf[:j - i])
+            del buf[:j - i]
+            batch = batch.to(device, non_blocking=True)
+            with autocast_ctx(device, amp_dtype):
+                q = model.encode_image(batch).float()
+            top = (q @ gallery.T).topk(k, dim=1).indices.cpu()
+        else:
+            top, _ = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
+                                  transform, device, amp_dtype, k, threads)
+        _sync(device)
+        cost_ms = (time.perf_counter() - t0) * 1000.0
         clock = t_start + cost_ms / 1000.0
         lats.extend(clock - float(arrivals[q]) for q in range(i, j))
         want = q_img[torch.tensor(sel)]
