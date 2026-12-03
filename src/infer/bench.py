@@ -280,6 +280,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                  device, amp_dtype, k, threads)
 
     lats, hits, batches, clock, i = [], {kk: [] for kk in (1, 5, 10) if kk <= k}, 0, 0.0, 0
+    seg = {kk: [] for kk in ("wait", "cat", "h2d", "encode", "search")}
     while i < n_req:
         t_start = max(clock, float(arrivals[i]))
         deadline = t_start + max_wait_ms / 1000.0
@@ -298,11 +299,23 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                 parts.append(buf[:m])
                 buf = buf[m:]
                 need -= m
+            t1 = time.perf_counter()
             batch = parts[0] if len(parts) == 1 else torch.cat(parts, 0)
+            t2 = time.perf_counter()
             batch = batch.to(device, non_blocking=True)
+            _sync(device)
+            t3 = time.perf_counter()
             with autocast_ctx(device, amp_dtype):
                 q = model.encode_image(batch).float()
+            t4 = time.perf_counter()
             top = (q @ gallery.T).topk(k, dim=1).indices.cpu()
+            _sync(device)
+            t5 = time.perf_counter()
+            seg["wait"].append((t1 - t0) * 1000.0)
+            seg["cat"].append((t2 - t1) * 1000.0)
+            seg["h2d"].append((t3 - t2) * 1000.0)
+            seg["encode"].append((t4 - t3) * 1000.0)
+            seg["search"].append((t5 - t4) * 1000.0)
         else:
             top, _ = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
                                   transform, device, amp_dtype, k, threads)
@@ -330,6 +343,9 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
     }
     for kk, parts in hits.items():
         row[f"I2T@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
+    for kk, v in seg.items():
+        if v:
+            row[f"seg_{kk}"] = round(float(np.median(v)), 2)
     return [row]
 
 
@@ -349,6 +365,11 @@ def print_report(rows, note=""):
                   f"{r['avg_batch']:>8.1f}{r['p50_ms']:>9.2f}{r['p90_ms']:>9.2f}"
                   f"{r['p99_ms']:>9.2f}{r['p999_ms']:>9.2f}{r['max_ms']:>9.2f}"
                   + "".join(f"{r[k]:>9.4f}" for k in rec))
+        if "seg_wait" in rows[0]:
+            s = rows[0]
+            print(f"[分解] 每批中位数：取数 {s['seg_wait']:.1f} | 拼接 {s['seg_cat']:.1f}"
+                  f" | H2D {s['seg_h2d']:.1f} | 编码 {s['seg_encode']:.1f}"
+                  f" | 检索 {s['seg_search']:.1f} ms")
         return
     rec = [k for k in RECALL_KEYS if k in rows[0]]
     split = ["解码P50", "GPU_P50"] if "decode_p50_ms" in rows[0] else []

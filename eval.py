@@ -21,11 +21,12 @@ from src.model.model import load_dual_tower
 from src.train import (PROJECT_ROOT, TRAIN_CSV_PATH, TRAIN_IMG_PATH,
                        VAL_COCO_CSV_PATH, VAL_COCO_IMG_PATH,
                        VAL_FLICKR_CSV_PATH, VAL_FLICKR_IMG_PATH)
-from src.utils.env_check import pick_amp, pick_device,resolve_workers
+from src.utils.env_check import pick_amp, pick_device, resolve_workers
 from src.utils.hf_local import load_tokenizer
 from src.utils.log import _Tee
 
-MODEL_PATH = PROJECT_ROOT / "output" / "dual_tower" / "best_20261130_061637_coco01.pt"
+MODEL_PATH = PROJECT_ROOT / "output" / \
+    "dual_tower" / "best_20261130_061637_coco01.pt"
 CONVNEXT_PATH = PROJECT_ROOT / "data" / "raw" / "convnext_tiny_1k_224_ema.pth"
 
 
@@ -47,8 +48,8 @@ def parse_args(argv=None):
                    default="auto")
     p.add_argument("--gallery-batch", type=int, default=128)
     p.add_argument("--max-len", type=int, default=32)
-    p.add_argument("--workers",type=int,default=-1)
-    p.add_argument("--decode",choices=["gpu","cpu"],default="gpu")
+    p.add_argument("--workers", type=int, default=-1)
+    p.add_argument("--decode", choices=["gpu", "cpu"], default="gpu")
     p.add_argument("--decode-threads", type=int, default=4,
                    help="GPU 解码时的并发线程数，1 表示串行")
     p.add_argument("--decode-workers", type=int, default=0,
@@ -61,11 +62,16 @@ def parse_args(argv=None):
                    help="端到端模拟的攒批等待上限")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
+    p.add_argument(
+        "--trt-quant", choices=["none", "int8", "fp8"], default="none")
+    p.add_argument("--calib-size", type=int, default=256,
+                   help="校准图片数")
     p.add_argument("--compare-quant", action=argparse.BooleanOptionalAction,
                    default=False, help="同一批查询跑原样与量化两份并对比")
     p.add_argument("--rebuild-cache", action=argparse.BooleanOptionalAction,
                    default=False)
-    p.add_argument("--amp", choices=["auto", "bf16", "fp16", "none"], default="auto")
+    p.add_argument(
+        "--amp", choices=["auto", "bf16", "fp16", "none"], default="auto")
     p.add_argument("--device", default="cuda")
     p.add_argument("--out-dir", default=str(PROJECT_ROOT / "output"),
                    help="日志与图库缓存的根目录")
@@ -103,6 +109,14 @@ def run(args):
           f"proj={'MLP' if meta['proj_mlp'] else 'Linear'} "
           f"参数={meta['n_params'] / 1e6:.1f}M")
 
+    calib = None
+    if backend == "tensorrt" and args.trt_quant != "none":
+        from src.data.dataset import load_Image_List, val_transform
+        x = load_Image_List(Path(images_path), filenames[:args.calib_size],
+                            val_transform(), device, 4)
+        calib = [x[i:i + 32] for i in range(0, x.shape[0], 32)]
+        print(f"[calib] {x.shape[0]} 张校准图，{len(calib)} 个批")
+
     # ---------- 变体：原样 / 量化 ----------
     variants = [("origin", model)]
     if args.compare_quant:
@@ -118,7 +132,8 @@ def run(args):
         backend = "eager"
     # TensorRT engine 的优化档由 max_batch 决定，必须覆盖实际最大批大小
     variants = [(n, build_backend(m, backend, seq_len=args.max_len,
-                                  max_batch=max(sizes))) for n, m in variants]
+                                  max_batch=max(sizes), trt_quant=args.trt_quant, calib=calib))
+                for n, m in variants]
 
     # ---------- 任务上下文 ----------
     cache_dir = Path(args.out_dir) / "gallery_cache"
@@ -132,10 +147,10 @@ def run(args):
         "query_rows": rows if same_split else read_rows(query_csv),
         "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),
-        "workers":resolve_workers(args.workers),
-        "decode":args.decode,
-        "decode_threads":args.decode_threads,
-        "decode_workers":args.decode_workers
+        "workers": resolve_workers(args.workers),
+        "decode": args.decode,
+        "decode_threads": args.decode_threads,
+        "decode_workers": args.decode_workers
     }
 
     # ---------- 基准 ----------
@@ -154,10 +169,12 @@ def run(args):
 
 def main(argv=None):
     args = parse_args(argv)
-    tag = time.strftime("%Y%m%d_%H%M%S") + (f"_{args.run_name}" if args.run_name else "")
+    tag = time.strftime("%Y%m%d_%H%M%S") + \
+        (f"_{args.run_name}" if args.run_name else "")
     log_dir = Path(args.out_dir) / "dual_tower"
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = open(log_dir / f"eval_{tag}.log", "a", encoding="utf-8", buffering=1)
+    log_file = open(log_dir / f"eval_{tag}.log",
+                    "a", encoding="utf-8", buffering=1)
     old_out, old_err = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _Tee(old_out, log_file), _Tee(old_err, log_file)
     print(f"args:{args}")

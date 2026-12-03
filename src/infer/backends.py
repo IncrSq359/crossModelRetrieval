@@ -9,15 +9,9 @@ import importlib.util
 import warnings
 
 import torch
-
-
-def trt_available():
-    """是否装了 torch-tensorrt。"""
-    try:
-        import torch_tensorrt  # noqa: F401
-        return True
-    except Exception:
-        return False
+import torch_tensorrt
+import modelopt.torch.quantization as mtq
+QUANT_CFG = {"int8": "INT8_DEFAULT_CFG", "fp8": "FP8_DEFAULT_CFG"}
 
 
 def triton_available():
@@ -27,21 +21,43 @@ def triton_available():
 
 def _trt_input(min_shape, opt_shape, max_shape, dtype):
     """构造 torch_tensorrt.Input 的动态形状规格。"""
-    import torch_tensorrt
-
     return torch_tensorrt.Input(min_shape=min_shape, opt_shape=opt_shape,
                                 max_shape=max_shape, dtype=dtype)
 
 
 def _trt_compile(module, inputs):
-    """把一个塔编译成 TensorRT engine。"""
-    import torch_tensorrt
-
+    """把一个塔编译成 TensorRT engine"""
     return torch_tensorrt.compile(module, ir="dynamo", inputs=inputs,
                                   enabled_precisions={torch.float32, torch.bfloat16})
 
 
-def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=64):
+def _trt_compile_quantized(module, inputs, calib, kind="int8"):
+    """ModelOpt PTQ + TensorRT 编译。
+
+    Args:
+        calib: 校准批列表
+        kind: int8 | fp8。
+    """
+    import modelopt.torch.quantization as mtq
+    import torch_tensorrt
+
+    cfg = getattr(mtq, QUANT_CFG[kind], None)
+    if cfg is None:
+        raise RuntimeError(f"当前 modelopt 没有 {QUANT_CFG[kind]}")
+
+    def calibrate(m):
+        m.eval()
+        with torch.no_grad():
+            for x in calib:
+                m(x)
+
+    qmod = mtq.quantize(module, cfg, forward_loop=calibrate)
+    prec = torch.int8 if kind == "int8" else torch.float8_e4m3fn
+    return torch_tensorrt.compile(qmod, ir="dynamo", inputs=inputs,
+                                  enabled_precisions={prec})
+
+
+def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=64, trt_quant="none", calib=None):
     """就地替换两个塔的推理实现。
 
     Args:
@@ -68,15 +84,23 @@ def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=6
         return model
 
     if backend == "tensorrt":
-        if not trt_available():
-            raise RuntimeError("未安装 torch-tensorrt，无法使用 tensorrt 后端；"
-                               "请 pip install torch-tensorrt，或改用 --backend eager")
         opt = min(max_batch, 32)
-        model.convnext = _trt_compile(model.convnext, [_trt_input(
+        img_spec = _trt_input(
             (1, 3, image_size, image_size), (opt, 3, image_size, image_size),
-            (max_batch, 3, image_size, image_size), torch.float32)])
-        ids = _trt_input((1, seq_len), (opt, seq_len), (max_batch, seq_len), torch.int64)
-        mask = _trt_input((1, seq_len), (opt, seq_len), (max_batch, seq_len), torch.int64)
+            (max_batch, 3, image_size, image_size), torch.float32)
+        if trt_quant != "none":
+            if not calib:
+                raise RuntimeError("--trt-quant 需要校准数据")
+            model.convnext = _trt_compile_quantized(model.convnext, [img_spec],
+                                                    calib, trt_quant)
+        else:
+            model.convnext = _trt_compile(model.convnext, [_trt_input(
+                (1, 3, image_size, image_size), (opt, 3, image_size, image_size),
+                (max_batch, 3, image_size, image_size), torch.float32)])
+        ids = _trt_input((1, seq_len), (opt, seq_len),
+                         (max_batch, seq_len), torch.int64)
+        mask = _trt_input((1, seq_len), (opt, seq_len),
+                          (max_batch, seq_len), torch.int64)
         model.bert = _trt_compile(model.bert, [ids, mask])
         return model
 
