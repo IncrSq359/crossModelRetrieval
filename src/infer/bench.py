@@ -271,10 +271,9 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         src = iter(DataLoader(ds, batch_size=max_batch, shuffle=False,
                               num_workers=workers, pin_memory=True,
                               persistent_workers=True, prefetch_factor=4))
-        buf = []
-        for _ in range(2):                    # 填满预取队列，不计入统计
-            ch = next(src)
-            buf.extend(ch[t] for t in range(ch.shape[0]))
+        buf = torch.empty(0)
+        for _ in range(2):                    # 填满预取队列；保留下来供首批使用
+            buf = torch.cat([buf, next(src)], 0)
 
     # 预热：让 TRT engine / 分配器进入稳态，不计入统计
     _serve_batch(model, gallery, root, filenames[:min(max_batch, n)], transform,
@@ -290,12 +289,16 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         sel = [q % n for q in range(i, j)]
         _sync(device)
         t0 = time.perf_counter()
-        if buf is not None:                   # 预取路径：取数据通常不阻塞
-            while len(buf) < (j - i):
-                ch = next(src)
-                buf.extend(ch[t] for t in range(ch.shape[0]))
-            batch = torch.stack(buf[:j - i])
-            del buf[:j - i]
+        if buf is not None:                   # 预取路径：按切片取数，通常零拷贝
+            parts, need = [], j - i
+            while need > 0:
+                if buf.shape[0] == 0:
+                    buf = next(src)
+                m = min(need, buf.shape[0])
+                parts.append(buf[:m])
+                buf = buf[m:]
+                need -= m
+            batch = parts[0] if len(parts) == 1 else torch.cat(parts, 0)
             batch = batch.to(device, non_blocking=True)
             with autocast_ctx(device, amp_dtype):
                 q = model.encode_image(batch).float()
