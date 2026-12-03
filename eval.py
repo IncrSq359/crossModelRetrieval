@@ -101,11 +101,14 @@ def run(args):
         variants = [("int8", quantize_weight_only(model))]
 
     backend = args.backend
-    if len(variants) > 1 and backend == "tensorrt":
-        print("[warn] 量化对比不支持 TensorRT 后端，本次改用 eager")
+    sizes = [int(x) for x in args.batch_sizes.split(",") if x.strip()]
+    # torchao 量化层用自定义 kernel，TensorRT 无法编译
+    if backend == "tensorrt" and (args.quantize or args.compare_quant):
+        print("[warn] torchao 量化与 TensorRT 不兼容，本次改用 eager")
         backend = "eager"
-    variants = [(n, build_backend(m, backend, seq_len=args.max_len))
-                for n, m in variants]
+    # TensorRT engine 的优化档由 max_batch 决定，必须覆盖实际最大批大小
+    variants = [(n, build_backend(m, backend, seq_len=args.max_len,
+                                  max_batch=max(sizes))) for n, m in variants]
 
     # ---------- 任务上下文 ----------
     cache_dir = Path(args.out_dir) / "gallery_cache"
@@ -114,7 +117,7 @@ def run(args):
         "args": args, "ckpt": MODEL_PATH, "dim": meta["embed_dim"],
         "cache_dir": cache_dir, "rows": rows, "filenames": filenames,
         "images_path": images_path, "device": device, "amp": amp,
-        "sizes": [int(x) for x in args.batch_sizes.split(",") if x.strip()],
+        "sizes": sizes,
         "same_split": same_split,
         "query_rows": rows if same_split else read_rows(query_csv),
         "query_name": Path(query_csv).name,
