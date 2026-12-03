@@ -11,6 +11,7 @@ import warnings
 import torch
 import torch_tensorrt
 import modelopt.torch.quantization as mtq
+from modelopt.torch.quantization.utils import export_torch_mode
 QUANT_CFG = {"int8": "INT8_DEFAULT_CFG", "fp8": "FP8_DEFAULT_CFG"}
 
 
@@ -56,11 +57,11 @@ def _trt_compile_quantized(module, inputs, calib, kind="int8"):
         with torch.no_grad():
             for x in calib:
                 m(x)
-
-    qmod = mtq.quantize(module, cfg, forward_loop=calibrate)
-    prec = torch.int8 if kind == "int8" else torch.float8_e4m3fn
-    return torch_tensorrt.compile(qmod, ir="dynamo", inputs=inputs,
-                                  enabled_precisions={prec})
+    with export_torch_mode():
+        qmod = mtq.quantize(module, cfg, forward_loop=calibrate)
+        prec = torch.int8 if kind == "int8" else torch.float8_e4m3fn
+        return torch_tensorrt.compile(qmod, ir="dynamo", inputs=inputs,
+                                    enabled_precisions={prec})
 
 
 def build_backend(model, backend="auto", seq_len=32, image_size=224, max_batch=64, trt_quant="none", calib=None):
