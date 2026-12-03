@@ -49,6 +49,10 @@ def parse_args(argv=None):
     p.add_argument("--max-len", type=int, default=32)
     p.add_argument("--workers",type=int,default=-1)
     p.add_argument("--decode",choices=["gpu","cpu"],default="gpu")
+    p.add_argument("--decode-threads", type=int, default=4,
+                   help="GPU 解码时的并发线程数，1 表示串行")
+    p.add_argument("--decode-workers", type=int, default=0,
+                   help="CPU 解码的子进程数，>0 时与 GPU 编码重叠")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
     p.add_argument("--compare-quant", action=argparse.BooleanOptionalAction,
@@ -123,7 +127,9 @@ def run(args):
         "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),
         "workers":resolve_workers(args.workers),
-        "decode":args.decode
+        "decode":args.decode,
+        "decode_threads":args.decode_threads,
+        "decode_workers":args.decode_workers
     }
 
     # ---------- 基准 ----------

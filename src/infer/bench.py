@@ -10,7 +10,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ..data.dataset import ImageListDataset, val_transform, load_Image_List
+from torch.utils.data import DataLoader
+
+from ..data.dataset import ImageListDataset, load_Image_List, val_transform
 from ..utils.env_check import autocast_ctx
 
 RECALL_KEYS = ("T2I@1", "T2I@5", "T2I@10", "I2T@1", "I2T@5", "I2T@10")
@@ -94,17 +96,37 @@ def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=
 
 
 @torch.no_grad()
-def _image_pass(model, gallery, filenames, image_path, transform, ds, bs, limit, device, amp_dtype, k, decode="gpu"):
-    """跑完查询集，返回 ([总耗时 ms], [解码 ms], [GPU ms], topk 索引)。"""
+def _image_pass(model, gallery, filenames, image_path, transform, ds, bs, limit,
+                device, amp_dtype, k, decode="gpu", threads=4, workers=0):
+    """跑完查询集，返回 ([总耗时 ms], [取数据 ms], [GPU ms], topk 索引)。
+
+    decode="gpu": 主进程里 nvJPEG 批量解码，threads 路并发。
+    decode="cpu": workers>0 时用 DataLoader 子进程并行解码，与 GPU 编码重叠；
+        workers=0 时退回主进程串行解码。子进程里必须只用 CPU 解码。
+    """
     n = len(ds) if not limit else min(limit, len(ds))
     totals, decs, gpus, tops = [], [], [], []
-    for s in range(0, n, bs):
+
+    loader = src = None
+    if decode == "cpu" and workers > 0 and n > 0:
+        sub = ImageListDataset(filenames[:n], image_path, transform)
+        loader = DataLoader(sub, batch_size=bs, shuffle=False, num_workers=workers,
+                            pin_memory=True, persistent_workers=True,
+                            prefetch_factor=4)
+        for _ in loader:      # 预热：拉起 worker 并填满预取队列，不计入统计
+            pass
+        src = iter(loader)
+
+    s = 0
+    while s < n:
         e = min(s + bs, n)
         _sync(device)
         t0 = time.perf_counter()
-        if decode == "gpu":
-            batch = load_Image_List(
-                Path(image_path), filenames[s:e], transform, device)
+        if loader is not None:
+            batch = next(src)          # 已预取，等待时间通常接近 0
+        elif decode == "gpu":
+            batch = load_Image_List(Path(image_path), filenames[s:e], transform,
+                                    device, threads)
         else:
             batch = torch.stack([ds[i] for i in range(s, e)])
         _sync(device)
@@ -119,13 +141,14 @@ def _image_pass(model, gallery, filenames, image_path, transform, ds, bs, limit,
         decs.append((t1 - t0) * 1000.0)
         gpus.append((t2 - t1) * 1000.0)
         tops.append(top.cpu())
+        s = e
     return totals, decs, gpus, torch.cat(tops, 0)
 
 
 @torch.no_grad()
 def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
                         batch_sizes=(1, 8, 32), k=10, device=None, amp_dtype=None,
-                        warmup=1, repeats=1, decode="gpu"):
+                        warmup=1, repeats=1, decode="gpu", threads=4, workers=0):
     """图像查询：解码 → 编码 → 在 caption 图库上检索。
 
     Args:
@@ -139,8 +162,11 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
         k: 检索返回条数。
         device: 计算设备。
         amp_dtype: autocast dtype。
-        warmup: 每种批大小先空跑几轮。
+        warmup: 每种批大小先空跑几轮；走多进程解码时跳过（它自带预热）。
         repeats: 查询集重复轮数。
+        decode: gpu=nvJPEG 批量解码；cpu=CPU 解码。
+        threads: GPU 解码时的并发线程数。
+        workers: CPU 解码的子进程数，>0 时与 GPU 编码重叠。
     Returns:
         [{'batch_size','n_queries','qps','us_per_req','batch_p50_ms','batch_p99_ms',
           'decode_p50_ms','gpu_p50_ms','I2T@k'...}, ...]
@@ -150,14 +176,16 @@ def bench_image_queries(model, gallery, filenames, images_path, cap_img, q_img,
     rows = []
     for bs in batch_sizes:
         head = min(bs, n)
-        for _ in range(warmup):
-            _image_pass(model, gallery, filenames, images_path, val_transform(
-            ), ds, head, head, device, amp_dtype, k, decode)
+        if not (decode == "cpu" and workers > 0):
+            for _ in range(warmup):
+                _image_pass(model, gallery, filenames, images_path, val_transform(),
+                            ds, head, head, device, amp_dtype, k, decode, threads, workers)
 
         totals, decs, gpus, top = [], [], [], None
         for _ in range(repeats):
             t, d, g, top = _image_pass(
-                model, gallery, filenames, images_path, val_transform(), ds, bs, 0, device, amp_dtype, k, decode)
+                model, gallery, filenames, images_path, val_transform(), ds, bs, 0,
+                device, amp_dtype, k, decode, threads, workers)
             totals += t
             decs += d
             gpus += g

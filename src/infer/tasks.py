@@ -96,6 +96,8 @@ def i2t_spec(ctx, model):
         return bench_image_queries(mdl, gallery_dev, qfiles, ctx["images_path"],
                                    cap_img, q_img, batch_sizes=ctx["sizes"],
                                    device=ctx["device"], amp_dtype=ctx["amp"],
-                                   repeats=a.repeats, decode=ctx["decode"])
+                                   repeats=a.repeats, decode=ctx["decode"],
+                                   threads=ctx["decode_threads"],
+                                   workers=ctx["decode_workers"])
 
     return {"title": "I2T 图查文本", "note": I2T_NOTE, "run": run}
