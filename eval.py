@@ -113,7 +113,7 @@ def run(args):
         "cache_dir": cache_dir, "rows": rows, "filenames": filenames,
         "images_path": images_path, "device": device, "amp": amp,
         "sizes": [int(x) for x in args.batch_sizes.split(",") if x.strip()],
-        "same_split": same_split, "n_all": len(gallery_filenames(rows, 0)),
+        "same_split": same_split,
         "query_rows": rows if same_split else read_rows(query_csv),
         "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),

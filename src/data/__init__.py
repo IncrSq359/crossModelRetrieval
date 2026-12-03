@@ -6,6 +6,7 @@ from .dataset import (
     val_transform,
 )
 from .gallery_cache import (
+    adopt,
     build_caption_gallery,
     build_gallery,
     cache_signature,
@@ -18,6 +19,7 @@ from .gallery_cache import (
 )
 
 __all__ = [
+    "adopt",
     "CreateDataset",
     "BatchSampler",
     "ImageListDataset",

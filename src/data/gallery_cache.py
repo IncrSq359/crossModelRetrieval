@@ -68,14 +68,13 @@ def _read_meta(stem):
     return json.loads(js.read_text(encoding="utf-8")) if js.is_file() else None
 
 
-def find_reusable(cache_dir, prefix, n_needed, n_all, sig_for):
+def find_reusable(cache_dir, prefix, n_needed, sig_for):
     """找一份行数不少于 n_needed 的同类缓存，用来切片而不是重建。
 
     Args:
         cache_dir: 缓存目录。
         prefix: 文件名前缀，形如 "gallery_flickr_train"。
         n_needed: 本次请求的图库行数。
-        n_all: 该划分的全量行数（用来判断候选是否为全量缓存）。
         sig_for: 由 (limit, n) 生成签名，用来校验候选缓存是否仍然有效。
     Returns:
         (stem, sig) 或 None。返回最小的那个可用候选，避免切太多。
@@ -86,13 +85,17 @@ def find_reusable(cache_dir, prefix, n_needed, n_all, sig_for):
             count = int(js.stem.rsplit("_", 1)[1])
         except (IndexError, ValueError):
             continue
-        if count <= n_needed:
+        if count < n_needed:
             continue
-        sig = sig_for(0 if count == n_all else count, count)
-        if (_read_meta(js.with_suffix("")) or {}).get("signature") != sig:
-            continue
-        if best is None or count < best[0]:
-            best = (count, js.with_suffix(""), sig)
+        stem = js.with_suffix("")
+        meta = _read_meta(stem) or {}
+        # 全量缓存（limit=0）与限量缓存（limit=n）约定不同，两种都试
+        for limit in (0, count):
+            sig = sig_for(limit, count)
+            if meta.get("signature") == sig:
+                if best is None or count < best[0]:
+                    best = (count, stem, sig)
+                break
     return None if best is None else (best[1], best[2])
 
 
@@ -249,3 +252,83 @@ def ensure_caption_gallery(model, rows, filenames, stem, sig, tokenizer, max_len
     Path(str(stem) + ".json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return torch.from_numpy(emb), torch.from_numpy(img_pos), meta
+
+
+def _ckpt_embed_dim(ckpt_path):
+    """从 checkpoint 读出 embed_dim，不构造模型。"""
+    try:
+        ck = torch.load(ckpt_path, map_location="cpu", weights_only=True, mmap=True)
+    except Exception:
+        ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    state = ck["model"] if "model" in ck else ck
+    key = "proj_img.3.weight" if "proj_img.3.weight" in state else "proj_img.weight"
+    return int(state[key].shape[0])
+
+
+def adopt(npy_path, data, split, ckpt, max_len=32, out_dir=None, limit=0):
+    """把一个已有的 .npy 图库收纳成命名规范、带签名边车的合法缓存。
+
+    行顺序必须与 gallery_filenames(rows, 0) 一致（图片在 CSV 里首次出现的顺序），
+    否则召回会因为 gt 指错向量而崩掉。
+
+    Args:
+        npy_path: 已有的图库 embedding [N, d]。
+        data: coco / flickr，决定缓存名里的数据集段。
+        split: train / val，对应 --gallery-split。
+        ckpt: 生成该 npy 时用的 checkpoint，用来算签名。
+        max_len: 训练时的文本截断长度。
+        out_dir: 缓存目录的上级（与 eval.py 的 --out-dir 同义，实际落在 <out_dir>/gallery_cache）；
+            留空则表示 npy 已经在该缓存目录里。
+        limit: 该 npy 是用多大的 --gallery-limit 建的，0 表示全量。
+    Returns:
+        (stem, meta)
+    """
+    npy_path = Path(npy_path)
+    if not npy_path.is_file():
+        raise FileNotFoundError(npy_path)
+
+    emb = np.load(str(npy_path), mmap_mode="r")
+    shape = tuple(emb.shape)
+    del emb  # 先释放 mmap，否则 Windows 上没法改名
+    if len(shape) != 2:
+        raise ValueError(f"{npy_path} 不是二维矩阵，而是 {shape}")
+    n, dim = int(shape[0]), int(shape[1])
+    expect = _ckpt_embed_dim(ckpt)
+    if dim != expect:
+        raise ValueError(f"{npy_path} 维度 {dim} 与 checkpoint 的 embed_dim {expect} 不一致")
+
+    cache_dir = Path(out_dir) / "gallery_cache" if out_dir else npy_path.parent
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    stem = cache_dir / f"gallery_{data}_{split}_{n}"
+    target = Path(str(stem) + ".npy")
+    if npy_path.resolve() != target.resolve():
+        npy_path.replace(target)
+
+    meta = {"n": n, "dim": dim, "kind": "image", "limit": limit,
+            "signature": cache_signature(ckpt, max_len, dim, limit, n),
+            "cached": False, "source": "新建"}
+    Path(str(stem) + ".json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return stem, meta
+
+
+def _main(argv=None):
+    import argparse
+
+    p = argparse.ArgumentParser(description="把已有 .npy 图库收纳成合法缓存")
+    p.add_argument("--npy", required=True, help="已有的图库 embedding 文件")
+    p.add_argument("--data", required=True, choices=["coco", "flickr"])
+    p.add_argument("--split", default="train", choices=["train", "val"])
+    p.add_argument("--ckpt", required=True, help="生成该 npy 时用的 checkpoint")
+    p.add_argument("--max-len", type=int, default=32)
+    p.add_argument("--limit", type=int, default=0, help="建库时的 --gallery-limit，0=全量")
+    p.add_argument("--out-dir", default="", help="缓存目录，默认与 npy 同目录")
+    a = p.parse_args(argv)
+    stem, meta = adopt(a.npy, a.data, a.split, a.ckpt, a.max_len,
+                       a.out_dir or None, a.limit)
+    print(f"[ok] {stem}.npy")
+    print(f"[ok] {stem}.json  {json.dumps(meta, ensure_ascii=False)}")
+
+
+if __name__ == "__main__":
+    _main()

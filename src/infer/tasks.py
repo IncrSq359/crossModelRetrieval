@@ -33,7 +33,7 @@ def _reuse(ctx, prefix):
         return cache_signature(ctx["ckpt"], a.max_len, ctx["dim"], limit, n)
 
     return find_reusable(ctx["cache_dir"], f"{prefix}_{a.data}_{a.gallery_split}",
-                         len(ctx["filenames"]), ctx["n_all"], sig_for)
+                         len(ctx["filenames"]), sig_for)
 
 
 def t2i_spec(ctx, model):
