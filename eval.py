@@ -21,7 +21,7 @@ from src.model.model import load_dual_tower
 from src.train import (PROJECT_ROOT, TRAIN_CSV_PATH, TRAIN_IMG_PATH,
                        VAL_COCO_CSV_PATH, VAL_COCO_IMG_PATH,
                        VAL_FLICKR_CSV_PATH, VAL_FLICKR_IMG_PATH)
-from src.utils.env_check import pick_amp, pick_device
+from src.utils.env_check import pick_amp, pick_device,resolve_workers
 from src.utils.hf_local import load_tokenizer
 from src.utils.log import _Tee
 
@@ -47,6 +47,8 @@ def parse_args(argv=None):
                    default="auto")
     p.add_argument("--gallery-batch", type=int, default=128)
     p.add_argument("--max-len", type=int, default=32)
+    p.add_argument("--workers",type=int,default=-1)
+    p.add_argument("--decode",choices=["gpu","cpu"],default="gpu")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
     p.add_argument("--compare-quant", action=argparse.BooleanOptionalAction,
@@ -117,6 +119,7 @@ def run(args):
         "query_rows": rows if same_split else read_rows(query_csv),
         "query_name": Path(query_csv).name,
         "tokenizer": load_tokenizer(use_fast=True),
+        "workers":resolve_workers(args.workers)
     }
 
     # ---------- 基准 ----------

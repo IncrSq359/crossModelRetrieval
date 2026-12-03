@@ -12,7 +12,7 @@ from ..data import (cache_signature, ensure_caption_gallery, ensure_gallery,
                     find_reusable, sample_query_rows)
 from .bench import bench_image_queries, bench_queries
 
-T2I_NOTE = ("召回是图库自身的自检索（偏乐观）；批P* 是一整批的端到端耗时，"
+T2I_NOTE = ("召回是图库自身的自检索；批P* 是一整批的端到端耗时，"
             "线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)")
 I2T_NOTE = ("查询图片取自图库，召回为自检索；批P* 含 CPU 单线程解码，"
             "解码P50 是其中不可并行的部分")
@@ -42,16 +42,18 @@ def t2i_spec(ctx, model):
     n = len(filenames)
     full = _reuse(ctx, "gallery")
     gallery, gmeta = ensure_gallery(model, filenames, ctx["images_path"],
-                                    *_paths(ctx, "gallery", n, a.gallery_limit),
+                                    *_paths(ctx, "gallery", n,
+                                            a.gallery_limit),
                                     rebuild=a.rebuild_cache, batch_size=a.gallery_batch,
                                     device=ctx["device"], amp_dtype=ctx["amp"],
-                                    full=full)
+                                    workers=ctx["workers"], full=full)
     print(f"[图库] {tuple(gallery.shape)} {gmeta['source']}")
 
     pos = {fn: i for i, fn in enumerate(filenames)}
     if ctx["same_split"]:
         qrows = sample_query_rows(rows, a.query_size, filenames)
-        gt = torch.tensor([pos[r["filename"]] for r in qrows], dtype=torch.long)
+        gt = torch.tensor([pos[r["filename"]]
+                          for r in qrows], dtype=torch.long)
         print(f"[查询] {len(qrows)} 条 caption（取自图库自身）")
     else:
         qrows = ctx["query_rows"][: a.query_size]

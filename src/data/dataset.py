@@ -1,13 +1,10 @@
 import csv
-import math
 import random
 from pathlib import Path
-import os
-from PIL import Image
+from torchcodec.decoders import decode_jpeg
 import torch
 from torch.utils.data import Dataset, Sampler
-from torch import nn
-from torchvision import transforms
+from torchvision.transforms import v2 as transforms
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
@@ -65,7 +62,7 @@ class CreateDataset(Dataset):
     def __getitem__(self, index):
         row = self.rows[index]
         image_path = self.images_path/row["filename"]
-        image = Image.open(image_path).convert("RGB")
+        image = decode_jpeg(image_path,mode="RGB",device="cuda")
         image = self.transform(image)
         if self.input_ids is not None:
             return image, self.input_ids[index], self.attention_mask[index], str(image_path)
@@ -95,12 +92,23 @@ class ImageListDataset(Dataset):
         self.images_dir=Path(images_dir)
         self.transform=transform
 
+
     def __len__(self):
         return len(self.filenames)
 
     def __getitem__(self,idx):
-        image=Image.open(self.images_dir/self.filenames[idx]).convert("RGB")
+        path = self.images_dir/self.filenames[idx]
+        image=decode_jpeg(path,mode="RGB",device="cpu")
         return self.transform(image)
+
+@torch.no_grad()
+def load_Image_List(root,names,transform,device):
+    img_paths = list(root/name for name in names)
+    imgs = decode_jpeg(img_paths,mode="RGB",device=device)
+    if isinstance(imgs,torch.Tensor):
+        imgs = [imgs]
+    return torch.stack([transform(img) for img in imgs])    
+
 
 class BatchSampler(Sampler):
     """每个 batch 内图片不重复的批采样器
@@ -175,7 +183,7 @@ def train_transform(scale_min=0.6, flipP=0.5):
     return transforms.Compose([
         transforms.RandomResizedCrop(224, scale=(scale_min, 1.0)),
         transforms.RandomHorizontalFlip(flipP),
-        transforms.ToTensor(),
+        transforms.ToDtype(torch.float32,scale=True),
         transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
     ])
     
@@ -192,99 +200,7 @@ def val_transform():
     transform=transforms.Compose([
         transforms.Resize(256),
         transforms.CenterCrop(224),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=IMAGENET_MEAN,std=IMAGENET_STD)
+        transforms.ToDtype(torch.float32,scale=True),
+        transforms.Normalize(mean=IMAGENET_MEAN,std=IMAGENET_STD),
     ])
     return transform
-def make_one_caption_batches(dataset,batch_size,seed):
-    rng=random.Random(seed)
-    groups={}
-    for idx,row in enumerate(dataset.rows):
-        groups.setdefault(row["filename"],[]).append(idx)
-    chosen=[rng.choice(indices) for indices in groups.values()]
-    rng.shuffle(chosen)
-    batches=[]
-    for start in range(0,len(chosen),batch_size):
-        batch =chosen[start:start+batch_size]
-        if len(batch)==batch_size:
-            batches.append(batch)
-    return batches
-
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMG_PATH = os.path.join(PROJECT_ROOT, "output", "features", "image_features.pth")
-TXT_PATH = os.path.join(PROJECT_ROOT, "output", "features", "text_features_v2.pth")
-
-def load_data(img_path=IMG_PATH, txt_path=TXT_PATH):
-    """加载缓存特征，并建好训练 / 评估要用的索引。
-
-    Args:
-        img_path: 图像特征文件路径。
-        txt_path: 文本特征文件路径。
-    Returns:
-        字典，键为：
-            img_feat: 图像特征 [31014, 768]。
-            txt_feat: 文本特征 [155070, 1536]（masked mean 与 CLS 拼接）。
-            caption_rows_of: 图像行号 -> 该图 5 条 caption 的行号列表。
-            train_img_rows: 训练集图像行号列表（29000 个）。
-            val_img_rows: 验证集图像行号列表（1014 个）。
-    """
-    img_data = torch.load(img_path, map_location="cpu")
-    txt_data = torch.load(txt_path, map_location="cpu")
-
-    # 文件名 -> 图像特征行号
-    img_index = {fn: i for i, fn in enumerate(img_data["filenames"])}
-
-    # 图像行号 -> 该图 5 条 caption 的行号
-    caption_rows_of = {}
-    for txt_row, fn in enumerate(txt_data["filenames"]):
-        img_row = img_index[fn]  # 这条 caption 属于哪张图
-        caption_rows_of.setdefault(img_row, []).append(txt_row)
-
-    splits = img_data["splits"]
-    train_img_rows = [i for i, s in enumerate(splits) if s == "train"]
-    val_img_rows = [i for i, s in enumerate(splits) if s == "val"]
-
-    txt_mean = txt_data["mean"]
-    txt_cls = txt_data["cls"]
-    txt_filenames = txt_data["filenames"]
-    if txt_mean.shape[0] != len(txt_filenames) or txt_cls.shape[0] != len(
-        txt_filenames
-    ):
-        raise ValueError(
-            "Text feature rows must match caption metadata: "
-            f"mean={txt_mean.shape[0]}, cls={txt_cls.shape[0]}, "
-            f"filenames={len(txt_filenames)}"
-        )
-    if txt_mean.shape != txt_cls.shape:
-        raise ValueError(
-            f"Mean and CLS feature shapes must match, got "
-            f"{tuple(txt_mean.shape)} and {tuple(txt_cls.shape)}"
-        )
-    txt_feat = torch.cat((txt_mean, txt_cls), dim=1)
-
-    return {
-        "img_feat": img_data["features"],
-        "txt_feat": txt_feat,
-        "caption_rows_of": caption_rows_of,
-        "train_img_rows": train_img_rows,
-        "val_img_rows": val_img_rows,
-    }
-
-def load_projection(path: str):
-    """加载训练好的投影层权重。
-
-    Args:
-        path: projection_flickr30k.pth 的路径。
-
-    Returns:
-        (proj_img, proj_txt)：两个载入了权重的 nn.Linear。
-    """
-    ckpt = torch.load(path, map_location="cpu")
-
-    proj_img = nn.Linear(ckpt["proj_img"]["weight"].shape[1], ckpt["embed_dim"])
-    proj_txt = nn.Linear(ckpt["proj_txt"]["weight"].shape[1], ckpt["embed_dim"])
-
-    proj_img.load_state_dict(ckpt["proj_img"])
-    proj_txt.load_state_dict(ckpt["proj_txt"])
-
-    return proj_img, proj_txt

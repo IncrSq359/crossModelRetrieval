@@ -5,11 +5,12 @@ src/evaluate.py 把整个划分一次算完求召回；这里按线上节奏逐�
 """
 
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
 
-from ..data.dataset import ImageListDataset, val_transform
+from ..data.dataset import ImageListDataset, val_transform,load_Image_List
 from ..utils.env_check import autocast_ctx
 
 RECALL_KEYS = ("T2I@1", "T2I@5", "T2I@10", "I2T@1", "I2T@5", "I2T@10")
@@ -91,7 +92,7 @@ def bench_queries(model, gallery, ids, mask, gt=None, batch_sizes=(1, 8, 32), k=
 
 
 @torch.no_grad()
-def _image_pass(model, gallery, ds, bs, limit, device, amp_dtype, k):
+def _image_pass(model, gallery, filenames,image_path,transform,ds, bs, limit, device, amp_dtype, k,decode="gpu"):
     """跑完查询集，返回 ([总耗时 ms], [解码 ms], [GPU ms], topk 索引)。"""
     n = len(ds) if not limit else min(limit, len(ds))
     totals, decs, gpus, tops = [], [], [], []
@@ -99,7 +100,11 @@ def _image_pass(model, gallery, ds, bs, limit, device, amp_dtype, k):
         e = min(s + bs, n)
         _sync(device)
         t0 = time.perf_counter()
-        batch = torch.stack([ds[i] for i in range(s, e)])  # CPU 解码 + 预处理
+        if decode=="gpu":
+            batch = load_Image_List(Path(image_path),filenames[s:e],transform,device)
+        else:
+            batch = torch.stack([ds[i] for i in range(s, e)]) 
+        _sync(device)
         t1 = time.perf_counter()
         batch = batch.to(device, non_blocking=True)
         with autocast_ctx(device, amp_dtype):
