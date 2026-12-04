@@ -279,9 +279,17 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
     # 预热：让 TRT engine / 分配器进入稳态，不计入统计
     _serve_batch(model, gallery, root, filenames[:min(max_batch, n)], transform,
                  device, amp_dtype, k, threads)
+    if pad_to > 1:      # 补齐后的形状单独热一次，避免前几批吃冷启动
+        dummy = torch.zeros(pad_to, 3, 224, 224, device=device)
+        with torch.no_grad():
+            for _ in range(3):
+                with autocast_ctx(device, amp_dtype):
+                    model.encode_image(dummy)
+        del dummy
+        _sync(device)
 
     lats, hits, batches, clock, i = [], {kk: [] for kk in (1, 5, 10) if kk <= k}, 0, 0.0, 0
-    seg = {kk: [] for kk in ("wait", "cat", "h2d", "encode", "search")}
+    seg = {kk: [] for kk in ("wait", "cat", "h2d", "pad", "encode", "search")}
     while i < n_req:
         t_start = max(clock, float(arrivals[i]))
         deadline = t_start + max_wait_ms / 1000.0
@@ -311,6 +319,8 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                 pad = pad_to - n_need % pad_to
                 idx = torch.arange(n_need + pad, device=device) % n_need
                 batch = batch[idx]
+                _sync(device)
+            t3b = time.perf_counter()
             with autocast_ctx(device, amp_dtype):
                 q = model.encode_image(batch).float()
             t4 = time.perf_counter()
@@ -322,7 +332,8 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
             seg["wait"].append((t1 - t0) * 1000.0)
             seg["cat"].append((t2 - t1) * 1000.0)
             seg["h2d"].append((t3 - t2) * 1000.0)
-            seg["encode"].append((t4 - t3) * 1000.0)
+            seg["pad"].append((t3b - t3) * 1000.0)
+            seg["encode"].append((t4 - t3b) * 1000.0)
             seg["search"].append((t5 - t4) * 1000.0)
         else:
             top, _ = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
@@ -378,7 +389,7 @@ def print_report(rows, note=""):
         if "seg_wait" in rows[0]:
             s = rows[0]
             segs = [("wait", "取数"), ("cat", "拼接"), ("h2d", "H2D"),
-                    ("encode", "编码"), ("search", "检索")]
+                    ("pad", "补齐"), ("encode", "编码"), ("search", "检索")]
             med, p90, tot = [], [], 0.0
             for key, lab in segs:
                 mv = s.get("seg_" + key)
