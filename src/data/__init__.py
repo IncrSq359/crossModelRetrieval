@@ -4,18 +4,16 @@ from .dataset import (
     ImageListDataset,
     train_transform,
     val_transform,
+    read_rows,
+    gallery_filenames,
+    sample_query_rows
 )
 from .gallery_cache import (
     adopt,
     build_caption_gallery,
     build_gallery,
     cache_signature,
-    ensure_caption_gallery,
     ensure_gallery,
-    find_reusable,
-    gallery_filenames,
-    read_rows,
-    sample_query_rows,
 )
 
 __all__ = [
@@ -28,9 +26,7 @@ __all__ = [
     "build_caption_gallery",
     "build_gallery",
     "cache_signature",
-    "ensure_caption_gallery",
     "ensure_gallery",
-    "find_reusable",
     "gallery_filenames",
     "read_rows",
     "sample_query_rows",

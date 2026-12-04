@@ -6,9 +6,9 @@
 import os
 
 try:
-    from ..data.dataset import load_data
+    from ..data.features import load_data
 except ImportError:  # 以 src 为顶层包运行时（python src/xxx.py）
-    from data.dataset import load_data
+    from data.features import load_data
 
 import torch.nn as nn
 import torch
@@ -62,7 +62,10 @@ def project_and_normalize(features: torch.Tensor, proj: nn.Module) -> torch.Tens
 
 if __name__ == "__main__":
     # 自测：数据规模应为 [31014, 768] / [155070, 768] / 31014 29000 1014
+    from ..data.features import IMG_FEAT_PATH
+
     d = load_data()
     print(d["img_feat"].shape, d["txt_feat"].shape)
     print(len(d["caption_rows_of"]), len(d["train_img_rows"]), len(d["val_img_rows"]))
-    feats = torch.load("output/features/image_features.pth")["features"]
+    print(torch.load(IMG_FEAT_PATH, map_location="cpu",
+                     weights_only=False)["features"].shape)

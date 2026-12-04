@@ -8,66 +8,33 @@ import random
 
 import torch
 
-from ..data import (cache_signature, ensure_caption_gallery, ensure_gallery,
-                    find_reusable, sample_query_rows)
-from .bench import bench_end_to_end, bench_image_queries, bench_queries
+from ..data import ensure_gallery, sample_query_rows
+from .bench import bench_end_to_end, bench_image_queries, bench_text_queries
 
 T2I_NOTE = ("召回是图库自身的自检索；批P* 是一整批的端到端耗时，"
             "线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)")
 I2T_NOTE = ("查询图片取自图库，召回为自检索；批P* 含 CPU 单线程解码，"
             "解码P50 是其中不可并行的部分")
 
-
-def _paths(ctx, prefix, n_imgs, limit):
-    """返回该规模图库的 (缓存路径前缀, 签名)。"""
-    a = ctx["args"]
-    stem = ctx["cache_dir"] / f"{prefix}_{a.data}_{a.gallery_split}_{n_imgs}"
-    return stem, cache_signature(ctx["ckpt"], a.max_len, ctx["dim"], limit, n_imgs)
-
-
-def _reuse(ctx, prefix):
-    """限量请求优先切更大的同类缓存，避免重建。返回 (stem, sig) 或 None。"""
-    a = ctx["args"]
-
-    def sig_for(limit, n):
-        return cache_signature(ctx["ckpt"], a.max_len, ctx["dim"], limit, n)
-
-    return find_reusable(ctx["cache_dir"], f"{prefix}_{a.data}_{a.gallery_split}",
-                         len(ctx["filenames"]), sig_for)
-
-
 def t2i_spec(ctx, model):
-    """文本查图：图库是图片 embedding，查询是一小批 caption。"""
-    a, rows, filenames = ctx["args"], ctx["rows"], ctx["filenames"]
-    n = len(filenames)
-    full = _reuse(ctx, "gallery")
-    gallery, gmeta = ensure_gallery(model, filenames, ctx["images_path"],
-                                    *_paths(ctx, "gallery", n,
-                                            a.gallery_limit),
-                                    rebuild=a.rebuild_cache, batch_size=a.gallery_batch,
-                                    device=ctx["device"], amp_dtype=ctx["amp"],
-                                    workers=ctx["workers"], full=full)
+    """文本查图"""
+    args, rows, filenames = ctx["args"], ctx["rows"], ctx["filenames"]
+    gallery, gmeta = ensure_gallery(model, ctx, "gallery")
     print(f"[图库] {tuple(gallery.shape)} {gmeta['source']}")
 
     pos = {fn: i for i, fn in enumerate(filenames)}
-    if ctx["same_split"]:
-        qrows = sample_query_rows(rows, a.query_size, filenames)
-        gt = torch.tensor([pos[r["filename"]]
-                          for r in qrows], dtype=torch.long)
-        print(f"[查询] {len(qrows)} 条 caption（取自图库自身）")
-    else:
-        qrows = ctx["query_rows"][: a.query_size]
-        gt = None
-        print(f"[查询] {len(qrows)} 条 caption（来自 {ctx['query_name']}；"
-              f"图库是 {a.gallery_split}，两个划分图片互不相交，故只报延迟）")
-    enc = ctx["tokenizer"]([r["caption"] for r in qrows], padding="max_length",
-                           truncation=True, max_length=a.max_len, return_tensors="pt")
-    gallery_dev = gallery.to(ctx["device"])
+    qrows = sample_query_rows(rows, args.query_size, filenames)
+    gt = torch.tensor([pos[r["filename"]]for r in qrows], dtype=torch.long)
+    print(f"[查询] {len(qrows)} 条 caption（取自图库自身）")
+
+    tokenizer = ctx["tokenizer"]
+    enc = tokenizer([r["caption"] for r in qrows], padding="max_length",
+                    truncation=True, max_length=args.max_len, return_tensors="pt")
 
     def run(mdl):
-        return bench_queries(mdl, gallery_dev, enc["input_ids"], enc["attention_mask"],
+        return bench_text_queries(mdl, gallery.to(ctx["device"]), enc["input_ids"], enc["attention_mask"],
                              gt=gt, batch_sizes=ctx["sizes"], device=ctx["device"],
-                             amp_dtype=ctx["amp"], repeats=a.repeats)
+                             amp_dtype=ctx["amp"], repeats=args.repeats)
 
     return {"title": "T2I 文本查图", "note": T2I_NOTE, "run": run}
 
@@ -76,13 +43,8 @@ def i2t_spec(ctx, model):
     """图查文本：图库是 caption embedding，查询是一小批图片（含解码开销）。"""
     a, rows, filenames = ctx["args"], ctx["rows"], ctx["filenames"]
     n = len(filenames)
-    full = _reuse(ctx, "caps")
     grows = sample_query_rows(rows, 0, filenames)  # 图库内图片的全部 caption
-    gallery, cap_img, gmeta = ensure_caption_gallery(
-        model, grows, filenames, *_paths(ctx, "caps", n, a.gallery_limit),
-        tokenizer=ctx["tokenizer"], max_len=a.max_len,
-        batch_size=a.gallery_batch, rebuild=a.rebuild_cache, device=ctx["device"],
-        amp_dtype=ctx["amp"], full=full)
+    gallery, cap_img, gmeta = ensure_gallery(model, ctx, "caps", grows)
     print(f"[图库] {tuple(gallery.shape)} captions {gmeta['source']}")
 
     pos = {fn: i for i, fn in enumerate(filenames)}

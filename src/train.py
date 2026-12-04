@@ -1,35 +1,28 @@
 """双塔两阶段端到端训练：MS COCO 训练，COCO val + Flickr30k 双数据集评估。
-
 --------------------------------------------------------------------------
 数据约定
 --------------------------------------------------------------------------
 训练：COCO2017 train（118287 图 / 591753 caption）
 评估：
     COCO2017 val  5000 图 / 25010 caption  —— 同域验证集，用于选 best
-    Flickr30k     全量 31014 图 / 155070 caption —— 只用前 N 张做候选池，
-                  从不参与训练，因此是干净的跨域泛化指标
-
-两个评估集都用 **COCO val 的规模（5000 张图）** 做候选池，这样两边的
-Recall@1 可以直接横向比较。Flickr30k 从未参与训练，所以从全部 31014 张
-里取任意 5000 张都没有训练集污染。
+    Flickr30k     全量 31014 图 / 155070 caption —— 只用前 N 张做候选池
 
 --------------------------------------------------------------------------
 score 与 best 选择
 --------------------------------------------------------------------------
-score = (T2I@1 + I2T@1) / 2，默认在 COCO val 上算（--score-on 可切到 flickr）。
-Recall@K 的绝对值完全由候选池大小决定，所以必须先统一规模再比较。
+score = (T2I@1 + I2T@1) / 2，默认在 COCO val 上算（--score-on 可切到 flickr）
 
 --------------------------------------------------------------------------
 启动参数预设（--preset，可切换）
 --------------------------------------------------------------------------
     auto        默认。Windows 用 local，Linux 用 cloud
-    local       单卡 12GB 笔记本（batch 64 / workers 8 / 12 epoch）
-    cloud       RTX 5090 32GB + 25 核（batch 256 / workers 16 / 20 epoch）
-    cloud-long  同上，大 batch 长训练（batch 768 / embed 512 / 解冻更深）
+    local       batch 64 / workers 8 / 12 epoch
+    cloud       batch 256 / workers 16 / 20 epoch
+    cloud-long  batch 768 / embed 512 / 解冻更深
     smoke       冒烟测试，几十秒验证环境和显存
 
 --------------------------------------------------------------------------
-产物与命名（多次训练全部保留，不会互相覆盖）
+产物与命名
 --------------------------------------------------------------------------
     train_<tag>.log          完整控制台输出
     best_<tag>.pt            按 score 选出的最优权重
@@ -59,7 +52,6 @@ from pathlib import Path
 import copy
 
 import torch
-from transformers import AutoTokenizer
 from torch.utils.data import DataLoader
 
 from .data import CreateDataset, BatchSampler, train_transform, val_transform
@@ -68,10 +60,8 @@ from .utils.env_check import (
 from .model.model import (load_bert, load_convnext, trainable_parameter_summary,
                           unfreeze_bert_last_layers, unfreeze_convnext_last_stages)
 from .model.DualTower import DualTowerModel
-from .utils.loss import info_nce_loss, info_nce_loss_queue
-from .utils.log import _Tee
-from .utils.embedding_queue import EmbeddingQueue
-from .utils.hf_local import load_tokenizer  # 本地优先，避免每次训练都碰 HF
+from .utils import (build_optimizer, make_scheduler, info_nce_loss_queue,
+                    _Tee, EmbeddingQueue, load_tokenizer)
 from .evaluate import evaluate
 
 SRC_ROOT = Path(__file__).resolve().parent
@@ -108,7 +98,6 @@ PRESETS = {
         epochs=2, stage1_epochs=1, limit_batches=3, limit_val=64,
     ),
 }
-
 
 def resolve_preset(name):
     """auto -> 按操作系统挑默认预设。"""
@@ -163,7 +152,7 @@ def parse_args(argv=None):
     p.add_argument("--layer-lr-decay", type=float, default=0.9)
     p.add_argument("--weight-decay", type=float, default=0.01)
     p.add_argument("--warmup-ratio", type=float, default=0.05)
-    p.add_argument("--momentum-weight",type=float,default=0.999)
+    p.add_argument("--momentum-weight", type=float, default=0.999)
     # 解冻
     p.add_argument("--unfreeze-conv-stages", type=int,
                    default=1, help="解冻 ConvNeXt 最后几个 stage")
@@ -216,121 +205,11 @@ def parse_args(argv=None):
     return args
 
 
-_DEEPEST = 10 ** 6  # 哨兵：表示「排在该塔所有层之后」，实际层号由调用方解析
-
-
-def _layer_depth(name: str) -> int:
-    """把参数名映射成「从浅到深」的整数序号，用于分层学习率衰减。
-
-    BERT:     bert.layers.<i>                -> i
-    ConvNeXt: convnext.downsample_layers.<i> -> 2i      （下采样在 stage i 之前）
-              convnext.stages.<i>            -> 2i + 1
-              convnext.norm                  -> _DEEPEST（跟随该塔最深层）
-    其余（embedding 等）                      -> 0
-    """
-    nums = [int(t) for t in name.split(".") if t.isdigit()]
-    if name.startswith("bert.layers.") and nums:
-        return nums[0]
-    if name.startswith("convnext.downsample_layers."):
-        return 2 * (nums[0] if nums else 0)
-    if name.startswith("convnext.stages."):
-        return 2 * (nums[0] if nums else 0) + 1
-    if name.startswith("convnext.norm"):
-        return _DEEPEST
-    return 0
-
-
-def _tower_of(name: str) -> str:
-    return "bert" if name.startswith("bert.") else "convnext"
-
-
-def build_optimizer(model, args, lr_proj):
-    """投影层用 lr_proj；两个编码器按「逐层衰减」给 lr_enc × decay^Δ。
-
-    - 同一批参数绝不能出现在两个 group（PyTorch 会直接 ValueError）
-    - 1 维参数（bias / LayerNorm 的 γ、β）一律不做 weight decay
-      —— 投影层里的 LayerNorm 也属于此类，所以不能只按 "proj_" 前缀分类
-    - 两个塔的层号各自归一化，不混在同一个尺度上比较
-    """
-    proj_decay, proj_nodecay = [], []
-    entries = []          # (塔, 原始层号, 是否不做 wd, param)
-
-    for name, p in model.named_parameters():
-        if not p.requires_grad:
-            continue
-        no_decay = p.ndim == 1
-        if name.startswith("proj_"):
-            (proj_nodecay if no_decay else proj_decay).append(p)
-            continue
-        entries.append((_tower_of(name), _layer_depth(name), no_decay, p))
-
-    # 第一遍：每个塔的最大「有限」层号（哨兵不参与）
-    max_depth = {}
-    for tower, depth, _, _ in entries:
-        if depth < _DEEPEST:
-            max_depth[tower] = max(max_depth.get(tower, depth), depth)
-
-    # 第二遍：哨兵归到该塔最深层，再按 (塔, 层号, 是否 wd) 分桶
-    buckets: dict[tuple[str, int], dict[str, list]] = {}
-    for tower, depth, no_decay, p in entries:
-        if depth >= _DEEPEST:
-            depth = max_depth.get(tower, 0)
-        slot = buckets.setdefault((tower, depth), {"decay": [], "nodecay": []})
-        slot["nodecay" if no_decay else "decay"].append(p)
-
-    groups = []
-    if proj_decay:
-        groups.append({"params": proj_decay, "lr": lr_proj,
-                       "weight_decay": args.weight_decay})
-    if proj_nodecay:
-        groups.append({"params": proj_nodecay, "lr": lr_proj,
-                       "weight_decay": 0.0})
-
-    for (tower, depth) in sorted(buckets):
-        lr = args.lr_enc * (args.layer_lr_decay ** (max_depth[tower] - depth))
-        slot = buckets[(tower, depth)]
-        if slot["decay"]:
-            groups.append({"params": slot["decay"], "lr": lr,
-                           "weight_decay": args.weight_decay})
-        if slot["nodecay"]:
-            groups.append({"params": slot["nodecay"], "lr": lr,
-                           "weight_decay": 0.0})
-
-    if not groups:
-        raise SystemExit("[optimizer] 没有可训练参数")
-
-    # 保险：确认没有参数被重复收集
-    seen, dup = set(), 0
-    for g in groups:
-        for p in g["params"]:
-            if id(p) in seen:
-                dup += 1
-            seen.add(id(p))
-    if dup:
-        raise SystemExit(f"[optimizer] 参数重复分组：{dup} 个")
-
-    return torch.optim.AdamW(groups, betas=(0.9, 0.999), eps=1e-8)
-
-
-def make_scheduler(opt, total_steps, warmup_steps):
-    """线性 warmup + cosine 衰减，按优化器步计数。"""
-    total_steps = max(1, total_steps)
-    warmup_steps = max(1, min(warmup_steps, total_steps - 1))
-
-    def fn(step):
-        if step < warmup_steps:
-            return (step + 1) / warmup_steps
-        progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
-        return 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress)))
-
-    return torch.optim.lr_scheduler.LambdaLR(opt, fn)
-
-
 def save_checkpoint(path, model, opt, sched, scaler, epoch, best, args, stage):
     """保存完整状态（模型 + 优化器 + 调度器 + scaler + 超参）。
 
     只存权重是不够的：AdamW 的 exp_avg 丢了等于重新 warmup，cosine 调度器
-    丢了 lr 会跳回起点，fp16 的 scaler 丢了可能立刻梯度下溢。
+    丢了 lr 会跳回起点，fp16 的 scaler 丢了可能立刻梯度下溢
     """
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     torch.save({
@@ -345,12 +224,10 @@ def save_checkpoint(path, model, opt, sched, scaler, epoch, best, args, stage):
         "embed_dim": model.embed_dim,
     }, path)
 
-
 def append_jsonl(path, record):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
-
 
 def write_metrics_csv(path, history):
     """把每个 epoch 的指标重写成一张表（行数很少，直接整表重写最省心）。"""
@@ -368,14 +245,12 @@ def write_metrics_csv(path, history):
         for rec in history:
             writer.writerow({k: rec.get(k, "") for k in cols})
 
-
 def fmt_metrics(metrics):
     """把指标字典格式化成一行；n_images / n_captions 是整数，单独处理。"""
     parts = []
     for k, v in metrics.items():
         parts.append(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}")
     return " ".join(parts)
-
 
 def score_of(metrics):
     """score = (T2I@1 + I2T@1) / 2；缺指标时返回 -1 表示无效。"""
@@ -573,8 +448,8 @@ def run(args):
 
                 opt.zero_grad(set_to_none=True)
                 with torch.no_grad():
-                    for p_mo,p_on in zip(mo_enc.parameters(),model.parameters()):
-                        p_mo.lerp_(p_on.detach(),1.0-args.momentum_weight)
+                    for p_mo, p_on in zip(mo_enc.parameters(), model.parameters()):
+                        p_mo.lerp_(p_on.detach(), 1.0-args.momentum_weight)
                     img_emb_mo, txt_emb_mo = mo_enc(images, ids, mask)
                     q_img.push(img_emb_mo.float())
                     q_txt.push(txt_emb_mo.float())
@@ -660,7 +535,6 @@ def main(argv=None):
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 本次运行的所有产物（权重/日志/指标）共用同一个 tag，互不覆盖
     tag = time.strftime("%Y%m%d_%H%M%S")
     if args.run_name:
         tag = f"{tag}_{args.run_name}"

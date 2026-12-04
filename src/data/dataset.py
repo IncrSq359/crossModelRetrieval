@@ -127,6 +127,30 @@ def load_Image_List(root, names, transform, device, thread=4):
     std = torch.tensor(IMAGENET_STD).view(1, 3, 1, 1)
     return (sta-mean.to(sta.device))/std.to(sta.device)
 
+def read_rows(csv_path):
+    """读标注 CSV，返回每行一个 dict。"""
+    with open(csv_path, "r", encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+    
+def gallery_filenames(rows, limit=0):
+    """按出现顺序去重得到图库图片清单；limit=0 表示全量。"""
+    names = list(dict.fromkeys(r["filename"] for r in rows))
+    return names[:limit] if limit else names
+
+def sample_query_rows(rows, n, filenames, seed=0):
+    """从图库内的行里抽样 n 条 caption 作查询
+
+    Args:
+        rows: read_rows 的返回值
+        n: 抽样条数；0 表示全部
+        filenames: 图库图片名，用于筛掉不在图库里的行
+        seed: 抽样种子
+    """
+    keep = set(filenames)
+    cand = [r for r in rows if r["filename"] in keep]
+    if 0 < n < len(cand):
+        return random.Random(seed).sample(cand, n)
+    return cand
 
 class BatchSampler(Sampler):
     """每个 batch 内图片不重复的批采样器
@@ -223,104 +247,3 @@ def val_transform():
         transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
     ])
     return transform
-
-
-def make_one_caption_batches(dataset, batch_size, seed):
-    rng = random.Random(seed)
-    groups = {}
-    for idx, row in enumerate(dataset.rows):
-        groups.setdefault(row["filename"], []).append(idx)
-    chosen = [rng.choice(indices) for indices in groups.values()]
-    rng.shuffle(chosen)
-    batches = []
-    for start in range(0, len(chosen), batch_size):
-        batch = chosen[start:start+batch_size]
-        if len(batch) == batch_size:
-            batches.append(batch)
-    return batches
-
-
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMG_PATH = os.path.join(PROJECT_ROOT, "output",
-                        "features", "image_features.pth")
-TXT_PATH = os.path.join(PROJECT_ROOT, "output",
-                        "features", "text_features_v2.pth")
-
-
-def load_data(img_path=IMG_PATH, txt_path=TXT_PATH):
-    """加载缓存特征，并建好训练 / 评估要用的索引。
-
-    Args:
-        img_path: 图像特征文件路径。
-        txt_path: 文本特征文件路径。
-    Returns:
-        字典，键为：
-            img_feat: 图像特征 [31014, 768]。
-            txt_feat: 文本特征 [155070, 1536]（masked mean 与 CLS 拼接）。
-            caption_rows_of: 图像行号 -> 该图 5 条 caption 的行号列表。
-            train_img_rows: 训练集图像行号列表（29000 个）。
-            val_img_rows: 验证集图像行号列表（1014 个）。
-    """
-    img_data = torch.load(img_path, map_location="cpu")
-    txt_data = torch.load(txt_path, map_location="cpu")
-
-    # 文件名 -> 图像特征行号
-    img_index = {fn: i for i, fn in enumerate(img_data["filenames"])}
-
-    # 图像行号 -> 该图 5 条 caption 的行号
-    caption_rows_of = {}
-    for txt_row, fn in enumerate(txt_data["filenames"]):
-        img_row = img_index[fn]  # 这条 caption 属于哪张图
-        caption_rows_of.setdefault(img_row, []).append(txt_row)
-
-    splits = img_data["splits"]
-    train_img_rows = [i for i, s in enumerate(splits) if s == "train"]
-    val_img_rows = [i for i, s in enumerate(splits) if s == "val"]
-
-    txt_mean = txt_data["mean"]
-    txt_cls = txt_data["cls"]
-    txt_filenames = txt_data["filenames"]
-    if txt_mean.shape[0] != len(txt_filenames) or txt_cls.shape[0] != len(
-        txt_filenames
-    ):
-        raise ValueError(
-            "Text feature rows must match caption metadata: "
-            f"mean={txt_mean.shape[0]}, cls={txt_cls.shape[0]}, "
-            f"filenames={len(txt_filenames)}"
-        )
-    if txt_mean.shape != txt_cls.shape:
-        raise ValueError(
-            f"Mean and CLS feature shapes must match, got "
-            f"{tuple(txt_mean.shape)} and {tuple(txt_cls.shape)}"
-        )
-    txt_feat = torch.cat((txt_mean, txt_cls), dim=1)
-
-    return {
-        "img_feat": img_data["features"],
-        "txt_feat": txt_feat,
-        "caption_rows_of": caption_rows_of,
-        "train_img_rows": train_img_rows,
-        "val_img_rows": val_img_rows,
-    }
-
-
-def load_projection(path: str):
-    """加载训练好的投影层权重。
-
-    Args:
-        path: projection_flickr30k.pth 的路径。
-
-    Returns:
-        (proj_img, proj_txt)：两个载入了权重的 nn.Linear。
-    """
-    ckpt = torch.load(path, map_location="cpu")
-
-    proj_img = nn.Linear(
-        ckpt["proj_img"]["weight"].shape[1], ckpt["embed_dim"])
-    proj_txt = nn.Linear(
-        ckpt["proj_txt"]["weight"].shape[1], ckpt["embed_dim"])
-
-    proj_img.load_state_dict(ckpt["proj_img"])
-    proj_txt.load_state_dict(ckpt["proj_txt"])
-
-    return proj_img, proj_txt

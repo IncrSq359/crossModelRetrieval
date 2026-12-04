@@ -6,16 +6,12 @@ from .utils.recall import recall_i2t, recall_t2i, ndcg_i2t, ndcg_t2i
 
 @torch.no_grad()
 def evaluate(model, ds, images_path, batch_size, device, amp_dtype, workers, max_images=0):
-    """在一个划分上算 T2I / I2T 的 Recall 与 NDCG（候选池 = 该划分的图片）。
+    """在一个划分上算 T2I / I2T 的 Recall 与 NDCG（候选池 = 该划分的图片）
 
     Args:
-        ds: Dataset。只用它的 rows 和预编码好的 input_ids/attention_mask，
-            不会调用 __getitem__，所以传 train 集也不会带入随机增广。
-        images_path: 这个划分的图片目录。必须显式传：COCO 的 train/val 和
-            Flickr30k 在不同目录下，共用一个 args.images 会取错图。
-        max_images: 只用前 N 张图当候选池（0 表示全用）。
-            两个数据集要横向比较时，必须让候选池大小一致——
-            Recall@K 的绝对值完全由候选池大小决定。
+        ds: Dataset。只用它的 rows 和预编码好的 input_ids/attention_mask
+        images_path: 这个划分的图片目录
+        max_images: 只用前 N 张图当候选池（0 表示全用）
 
     Returns:
         字典，键形如 "T2I@1" / "I2T@10" / "T2I-NDCG@10"，外加
@@ -68,7 +64,7 @@ def evaluate(model, ds, images_path, batch_size, device, amp_dtype, workers, max
             txt_embs.append(model.encode_text(ids, msk).float())
     txt_embs = torch.cat(txt_embs, dim=0)
 
-    # 指标计算放 CPU：5000 张 gallery 时矩阵约 500MB，搬一趟比来回切设备省心
+    # 指标计算放 CPU：5000 张 gallery 时矩阵约 500MB
     sim = (txt_embs @ img_embs.T).cpu()
     gt = gt.to(sim.device)
     n_img = sim.shape[1]

@@ -27,7 +27,7 @@ from .bert_model.load_bert_weights import load_hf_weights
 
 
 def freeze_all(module: nn.Module) -> None:
-    """把整个模块的所有参数设为不可训练。"""
+    """把整个模块的所有参数设为不可训练"""
     for p in module.parameters():
         p.requires_grad = False
 
@@ -35,12 +35,11 @@ def freeze_all(module: nn.Module) -> None:
 def unfreeze_convnext_last_stages(net: ConvNeXt, n_stages: int = 1) -> int:
     """解冻 ConvNeXt 最后 n_stages 个 stage，以及末尾的 norm。
 
-    stage 之间的 downsample_layers 保持冻结：参数量小、对最终特征影响次要，
-    少解冻一点能明显降低过拟合风险。
+    stage 之间的 downsample_layers 保持冻结：参数量小、对最终特征影响次要
 
     Args:
         net: ConvNeXt 实例。
-        n_stages: 解冻最后几个 stage（0~4），0 表示保持全冻结。
+        n_stages: 解冻最后几个 stage（0~4），0 表示保持全冻结
     Returns:
         本次解冻的参数个数。
     """
@@ -58,16 +57,13 @@ def unfreeze_convnext_last_stages(net: ConvNeXt, n_stages: int = 1) -> int:
 
 
 def unfreeze_bert_last_layers(bert: BERT, n_layers: int = 2) -> int:
-    """解冻 BERT 最后 n_layers 个 encoder 层（embedding 始终冻结）。
-
-    embedding 里是 30522x768 的词表，解冻它既费显存又容易过拟合，
-    微调时通常不动。
+    """解冻 BERT 最后 n_layers 个 encoder 层
 
     Args:
         bert: 手写 BERT 实例。
-        n_layers: 解冻最后几层，0 表示保持全冻结。
+        n_layers: 解冻最后几层，0 表示保持全冻结
     Returns:
-        本次解冻的参数个数。
+        本次解冻的参数个数
     """
     freeze_all(bert)
     if n_layers <= 0:
@@ -80,13 +76,13 @@ def unfreeze_bert_last_layers(bert: BERT, n_layers: int = 2) -> int:
 
 
 def load_convnext(weights_path, device=None):
-    """加载本地权重的 ConvNeXt-T，改造成 768 维特征提取器并冻结。
+    """加载本地权重的 ConvNeXt-T，改造成 768 维特征提取器并冻结
 
     Args:
-        weights_path: 本地权重文件路径（如 data/raw/convnext_tiny_1k_224_ema.pth）。
-        device: 目标设备；None 表示留在 CPU（由调用方之后统一 .to(device)）。
+        weights_path: 本地权重文件路径
+        device: 目标设备；None 表示留在CPU
     Returns:
-        冻结且处于 eval 模式的 ConvNeXt-T，输出 [B, 768]。
+        冻结且处于 eval 模式的 ConvNeXt-T，输出 [B, 768]
     """
     net = ConvNeXt(out_class=1000)
     ckpt = torch.load(weights_path, map_location="cpu", weights_only=True)
@@ -106,15 +102,15 @@ def load_convnext(weights_path, device=None):
 
 
 def load_bert(device=None, hf_local_dir=None):
-    """加载手写 BERT 并载入 bert-base-uncased 预训练权重，冻结后作为 768 维文本编码器。
+    """加载手写 BERT 并载入 bert-base-uncased 预训练权重，冻结后作为 768 维文本编码器
 
     Args:
-        device: 目标设备；None 表示留在 CPU。
-        hf_local_dir: 本地权重目录（含 config.json + model.safetensors）。
+        device: 目标设备；None 表示留在 CPU
+        hf_local_dir: 本地权重目录（含 config.json + model.safetensors）
             为空时按 hf_local 的优先级自动查找：显式目录 → data/raw/bert-base-uncased/ →
             本机 HF 缓存 → 联网。
     Returns:
-        冻结且处于 eval 模式的手写 BERT；输出完整序列，[B, L, 768]。
+        冻结且处于 eval 模式的手写 BERT；输出完整序列，[B, L, 768]
     """
     bert = BERT(30522, 768, 12, 12, 0.1)
     bert = load_hf_weights(bert, local_dir=hf_local_dir)
@@ -133,20 +129,18 @@ def trainable_parameter_summary(model: nn.Module):
 
 
 def load_dual_tower(ckpt_path, convnext_weights, hf_local_dir=None, device=None):
-    """从训练 checkpoint 重建一个纯推理用的双塔模型。
+    """从 checkpoint 重建一个纯推理用的双塔模型
 
-    投影层结构按 checkpoint 里实际的 key 自动识别：训练代码改过投影结构之后，
-    老 checkpoint 的 key 会和新结构对不上（`proj_img.weight` vs `proj_img.0.weight`）。
-    与其为了跑一次评估去改模型定义，不如让加载器认 key。
+    投影层结构按 checkpoint 里实际的 key 自动识别
 
     Args:
-        ckpt_path: save_checkpoint 产出的 .pt（内含 "model" 状态字典）。
-        convnext_weights: ConvNeXt-T 官方权重（ckpt 里已有，但构造时仍需要它初始化）。
-        hf_local_dir: BERT 本地权重目录，空则按 hf_local 的优先级自动找。
-        device: 目标设备；None 表示留在 CPU。
+        ckpt_path: save_checkpoint 产出的 .pt
+        convnext_weights: ConvNeXt-T 官方权重
+        hf_local_dir: BERT 本地权重目录，空则按 hf_local 的优先级自动找
+        device: 目标设备；None 表示留在 CPU
     Returns:
         (model, meta)：eval 模式、requires_grad=False 的 DualTowerModel，
-        meta 含 embed_dim / proj_mlp / epoch / 参数总量。
+        meta 含 embed_dim / proj_mlp / epoch / 参数总量
     """
     ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     state = ck["model"] if "model" in ck else ck

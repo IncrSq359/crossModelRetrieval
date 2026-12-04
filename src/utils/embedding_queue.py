@@ -1,7 +1,6 @@
 import torch
 from torch import Tensor
 
-
 class EmbeddingQueue:
     def __init__(self, size, dim, device):
         self.q = torch.zeros(size, dim, device=device)
@@ -20,7 +19,7 @@ class EmbeddingQueue:
         else:
             head = self.size-self.ptr
             self.q[self.ptr:] = e[:head]
-            self.q[:b - head] = e[head:]   # 回绕的剩余部分写到开头（长度 = b - head）
+            self.q[:b - head] = e[head:]  
         self.ptr = end % self.size
         self.filled = min(self.filled+b, self.size)
 

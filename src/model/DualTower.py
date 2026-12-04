@@ -97,7 +97,6 @@ class DualTowerModel(nn.Module):
         super().train(mode)
         if not mode:
             return self
-
         # 先按容器整体同步，再逐个 stage / layer 修正（子树的覆盖优先）
         self.convnext.train(_has_trainable(self.convnext))
         for stage in self.convnext.stages:

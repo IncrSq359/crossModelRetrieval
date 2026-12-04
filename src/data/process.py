@@ -12,42 +12,6 @@ except ImportError:
 IMAGENET_MEAN=[0.485,0.456,0.406]
 IMAGENET_STD=[0.229,0.224,0.225]
 
-"""预处理模块：构建图像预处理流水线，供 Convnext 使用。"""
-def get_image_transform():
-    """构建标准的图像预处理流水线。
-
-    依次执行：缩放到短边256 → 中心裁剪224×224 → 转成张量 →
-    按 ImageNet 的均值/标准差做归一化。归一化后的数据分布
-    与 Convnext 训练时一致，特征质量才有保证。
-
-    Returns:
-        torchvision.transforms.Compose 流水线；调用时传入 PIL 图像即可得到张量。
-    """
-    transform=transforms.Compose([
-        transforms.Resize(256),
-        transforms.CenterCrop(224),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=IMAGENET_MEAN,std=IMAGENET_STD)
-    ])
-    return transform
-
-def get_train_transform():
-    """构建训练用的随机增广流水线（解冻编码器时必用，否则小数据必然过拟合）。
-
-    只用「不改变语义」的增广：随机裁剪缩放 + 水平翻转。
-    不做颜色抖动——颜色在图文检索里本身是有效线索。
-
-    Returns:
-        torchvision.transforms.Compose 流水线。
-    """
-    return transforms.Compose([
-        transforms.RandomResizedCrop(224, scale=(0.6, 1.0)),
-        transforms.RandomHorizontalFlip(0.5),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-    ])
-
-
 def build_eval_set(data, proj_img, proj_txt, img_rows):
     """构造评测用的图库、查询向量和标准答案。
 

@@ -2,6 +2,8 @@ import torch
 from pathlib import Path
 import shutil
 import os
+import warnings
+import importlib.util
 def describe_env(device):
     """打印并校验运行环境；显卡/显存/磁盘有问题时给出能直接照做的提示。"""
     print(f"[env] torch {torch.__version__} cuda {torch.version.cuda}")
@@ -100,3 +102,21 @@ def resolve_workers(n: int) -> int:
     if os.name == "nt":
         return 0
     return min(8, os.cpu_count() or 1)
+
+def check_backend(backend,torch_quant):
+    if backend !="auto":
+        if backend == "tensorrt" and torch_quant:
+            print("[warn] torchao 量化与 TensorRT 不兼容，本次改用 eager")
+            backend = "eager"
+        return backend
+    try:
+        import torch_tensorrt
+        if torch_quant is False:
+            backend = "tensorrt"
+        else:
+            print("[warn] torchao 量化与 TensorRT 不兼容，本次改用 eager")
+            backend = "eager"
+    except:
+        warnings.warn("未检测到 torch_tensorrt")
+        backend = "eager"
+    return backend
