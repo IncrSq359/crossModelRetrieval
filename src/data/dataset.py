@@ -3,6 +3,8 @@ import os
 import random
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+from PIL import Image
 from torchcodec.decoders import decode_jpeg
 import torch
 from torch import nn
@@ -10,6 +12,35 @@ from torch.utils.data import Dataset, Sampler
 from torchvision.transforms import v2 as transforms
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
+
+# JPEG 的文件头是 FF D8 FF；PNG 是 89 50 4E 47（"<0x89>PNG"）
+_JPEG_MAGIC = b"\xff\xd8"
+
+
+def decode_image_rgb(path):
+    """把图片解码成 uint8 [C, H, W]（RGB），兼容「扩展名是 .jpg 但内容不是 JPEG」的文件。
+
+    这里按文件头两字节分派：JPEG 走 torchcodec，其余走 Pillow
+    非 JPEG 占比通常在 1% 以下，fallback 的开销可以忽略
+
+    返回张量 [C, H, W]
+    """
+    with open(path, "rb") as f:
+        head = f.read(2)
+    if head == _JPEG_MAGIC:
+        return decode_jpeg(path, mode="RGB", device="cpu")
+    with Image.open(path) as im:              # PNG / GIF / BMP / WEBP 都走这里
+        arr = np.array(im.convert("RGB"))     # [H, W, C]
+    return torch.from_numpy(arr).permute(2, 0, 1).contiguous()   # -> [C, H, W]
+
+
+def _decode_batch(paths, device):
+    """批量解码；若这一批里混进了非 JPEG 文件，退化为逐张解码再搬设备。"""
+    try:
+        imgs = decode_jpeg(paths, mode="RGB", device=device)
+        return [imgs] if isinstance(imgs, torch.Tensor) else list(imgs)
+    except RuntimeError:
+        return [decode_image_rgb(p).to(device) for p in paths]
 
 
 class CreateDataset(Dataset):
@@ -66,7 +97,8 @@ class CreateDataset(Dataset):
     def __getitem__(self, index):
         row = self.rows[index]
         image_path = self.images_path/row["filename"]
-        image = decode_jpeg(image_path, mode="RGB", device="cpu")
+        # CPU 解码：worker 子进程里没有 CUDA 上下文；且要兼容「.jpg 扩展名 + 非 JPEG 内容」
+        image = decode_image_rgb(image_path)
         image = self.transform(image)
         if self.input_ids is not None:
             return image, self.input_ids[index], self.attention_mask[index], str(image_path)
@@ -101,7 +133,7 @@ class ImageListDataset(Dataset):
 
     def __getitem__(self, idx):
         path = self.images_dir/self.filenames[idx]
-        image = decode_jpeg(path, mode="RGB", device="cpu")
+        image = decode_image_rgb(path)
         return self.transform(image)
 
 
@@ -109,15 +141,12 @@ class ImageListDataset(Dataset):
 def load_Image_List(root, names, transform, device, thread=4):
     img_paths = [root/name for name in names]
     if thread <= 1 or len(img_paths) <= 1:
-        imgs = decode_jpeg(img_paths, mode="RGB", device=device)
-        if isinstance(imgs, torch.Tensor):
-            imgs = [imgs]
+        imgs = _decode_batch(img_paths, device)
     else:
         size = (len(img_paths)+thread-1)//thread
         chunks = [img_paths[i:i+size]for i in range(0, len(img_paths), size)]
         with ThreadPoolExecutor(len(chunks)) as ex:
-            outs = list(ex.map(lambda c: decode_jpeg(
-                c, mode="RGB", device=device), chunks))
+            outs = list(ex.map(lambda c: _decode_batch(c, device), chunks))
         imgs = [img for o in outs for img in o]
     trans1 = transforms.Compose([transforms.Resize(256),
                                  transforms.CenterCrop(224)])
