@@ -66,7 +66,7 @@ class CreateDataset(Dataset):
     def __getitem__(self, index):
         row = self.rows[index]
         image_path = self.images_path/row["filename"]
-        image = decode_jpeg(image_path, mode="RGB", device="cuda")
+        image = decode_jpeg(image_path, mode="RGB", device="cpu")
         image = self.transform(image)
         if self.input_ids is not None:
             return image, self.input_ids[index], self.attention_mask[index], str(image_path)
