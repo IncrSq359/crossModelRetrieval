@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+import torch
+
 from src.data import (gallery_filenames, read_rows)
 from src.infer import (build_backend, i2t_spec, print_quant_delta, print_report,
                        quantize_weight_only, t2i_spec, trt_available)
@@ -62,6 +64,8 @@ def parse_args(argv=None):
                    help="端到端模拟的攒批等待上限")
     p.add_argument("--pad-batch", type=int, default=0,
                    help="把每批补齐到这个倍数的固定尺寸；0=关闭")
+    p.add_argument("--torch-threads", type=int, default=1,
+                   help="PyTorch 的 CPU 线程数，推理场景建议 1")
     p.add_argument("--quantize", action=argparse.BooleanOptionalAction, default=False,
                    help="只跑量化后的模型")
     p.add_argument(
@@ -90,6 +94,8 @@ def _pick(data, split):
 
 
 def run(args):
+    # 主线程只负责发 CUDA kernel，不需要多核；线程池开满会和解码子进程抢 CPU
+    torch.set_num_threads(args.torch_threads)
     device = pick_device(args.device)
     amp = pick_amp(args.amp, device)
     query_from = args.gallery_split if args.query_from == "auto" else args.query_from
