@@ -50,10 +50,10 @@ class DualTowerModel(nn.Module):
         self.embed_dim = embed_dim
         self.proj_mlp = proj_mlp
         if proj_mlp:
-            self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.GELU(), ln(
-                -1, 768), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
-            self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.GELU(), ln(
-                -1, 1536), nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
+            self.proj_img = nn.Sequential(nn.Linear(768, 768), nn.BatchNorm1d(768),
+                                          nn.ReLU(), nn.Linear(768, embed_dim))  # 图像投影层（可训练）
+            self.proj_txt = nn.Sequential(nn.Linear(1536, 1536), nn.BatchNorm1d(1536), 
+                                          nn.ReLU(),nn.Linear(1536, embed_dim))  # mean + CLS 文本投影层（可训练）
         else:
             self.proj_img = nn.Linear(768, embed_dim)
             self.proj_txt = nn.Linear(1536, embed_dim)

@@ -90,7 +90,7 @@ PRESETS = {
     "cloud-long": dict(
         batch_size=768, accum=1, workers=20, eval_batch_size=256, prefetch_factor=2,
         epochs=20, stage1_epochs=2, lr_proj=1.5e-3, lr_enc=3e-5, proj_lr_scale=0.3, layer_lr_decay=0.9, caption_passes=5,
-        weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=5, embed_dim=512,
+        weight_decay=0.05, unfreeze_conv_stages=2, unfreeze_bert_layers=4, embed_dim=512,
         log_interval=100, queue_size=768
     ),
     "smoke": dict(
@@ -320,7 +320,7 @@ def run(args):
               f" / {len(val_flickr_ds)} 条 caption（仅评估，不参与训练）")
 
     sampler = BatchSampler(train_ds.rows, args.batch_size,
-                           seed=args.seed, passes=args.caption_passes)
+                           seed=args.seed, dropLast=True,passes=args.caption_passes)
     train_loader = DataLoader(
         train_ds, batch_sampler=sampler, num_workers=workers,
         pin_memory=(device.type == "cuda"),
