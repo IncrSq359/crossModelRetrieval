@@ -289,6 +289,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         _sync(device)
 
     lats, hits, batches, clock, i = [], {kk: [] for kk in (1, 5, 10) if kk <= k}, 0, 0.0, 0
+    costs = []      # 每批真实服务耗时，不含批间等到达的空闲
     seg = {kk: [] for kk in ("wait", "cat", "h2d", "pad", "encode", "search")}
     while i < n_req:
         t_start = max(clock, float(arrivals[i]))
@@ -340,6 +341,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                                   transform, device, amp_dtype, k, threads)
         _sync(device)
         cost_ms = (time.perf_counter() - t0) * 1000.0
+        costs.append(cost_ms)
         clock = t_start + cost_ms / 1000.0
         lats.extend(clock - float(arrivals[q]) for q in range(i, j))
         want = q_img[torch.tensor(sel)]
@@ -362,7 +364,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
     }
     for kk, parts in hits.items():
         row[f"I2T@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
-    row["batch_mean_ms"] = round(clock / max(batches, 1) * 1000.0, 2)
+    row["batch_mean_ms"] = round(float(np.mean(costs)), 2) if costs else 0.0
     for kk, v in seg.items():
         if v:
             row[f"seg_{kk}"] = round(float(np.median(v)), 2)
