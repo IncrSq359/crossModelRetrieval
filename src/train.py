@@ -142,6 +142,7 @@ def parse_args(argv=None):
     p.add_argument("--temperature", type=float, default=0.07)
     p.add_argument("--embed-dim", type=int, default=256)
     p.add_argument("--queue-size", type=int, default=4096)
+    p.add_argument("--proj-mlp",action=argparse.BooleanOptionalAction,default=False)
     # 学习率
     p.add_argument("--lr-proj", type=float,
                    default=1e-3, help="投影层 lr（阶段1）")
@@ -281,7 +282,7 @@ def run(args):
     # ---------- 模型 ----------
     convnext = load_convnext(args.convnext_weights)
     bert = load_bert(hf_local_dir=args.hf_local_dir or None)
-    model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim).to(device)
+    model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim,proj_mlp=args.proj_mlp).to(device)
     n_train, n_total = trainable_parameter_summary(model)
     mo_enc = copy.deepcopy(model)
     for p in mo_enc.parameters():
