@@ -297,6 +297,11 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         j = i
         while j < n_req and (j - i) < max_batch and arrivals[j] <= deadline:
             j += 1
+        # 攒满 max_batch 立即发车，否则等窗口关闭；服务不可能早于最后一个成员到达
+        if (j - i) >= max_batch:
+            t_serve = max(t_start, float(arrivals[j - 1]))
+        else:
+            t_serve = deadline
         sel = [q % n for q in range(i, j)]
         _sync(device)
         t0 = time.perf_counter()
@@ -342,7 +347,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         _sync(device)
         cost_ms = (time.perf_counter() - t0) * 1000.0
         costs.append(cost_ms)
-        clock = t_start + cost_ms / 1000.0
+        clock = t_serve + cost_ms / 1000.0
         lats.extend(clock - float(arrivals[q]) for q in range(i, j))
         want = q_img[torch.tensor(sel)]
         for kk in hits:
