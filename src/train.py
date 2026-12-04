@@ -60,7 +60,7 @@ from .utils.env_check import (
 from .model.model import (load_bert, load_convnext, trainable_parameter_summary,
                           unfreeze_bert_last_layers, unfreeze_convnext_last_stages)
 from .model.DualTower import DualTowerModel
-from .utils import (build_optimizer, make_scheduler, info_nce_loss_queue,
+from .utils import (build_optimizer, make_scheduler, info_nce_loss_queue,info_nce_loss,
                     _Tee, EmbeddingQueue, load_tokenizer)
 from .evaluate import evaluate
 
@@ -284,13 +284,14 @@ def run(args):
     bert = load_bert(hf_local_dir=args.hf_local_dir or None)
     model = DualTowerModel(convnext, bert, embed_dim=args.embed_dim,proj_mlp=args.proj_mlp).to(device)
     n_train, n_total = trainable_parameter_summary(model)
-    mo_enc = copy.deepcopy(model)
-    for p in mo_enc.parameters():
-        p.requires_grad = False
-    mo_enc.eval()
-    print(f"[model] 可训练 {n_train/1e6:.2f}M / 总计 {n_total/1e6:.2f}M")
-    q_img = EmbeddingQueue(args.queue_size, args.embed_dim, device)
-    q_txt = EmbeddingQueue(args.queue_size, args.embed_dim, device)
+    if args.queue_size>0:
+        mo_enc = copy.deepcopy(model)
+        for p in mo_enc.parameters():
+            p.requires_grad = False
+        mo_enc.eval()
+        print(f"[model] 可训练 {n_train/1e6:.2f}M / 总计 {n_total/1e6:.2f}M")
+        q_img = EmbeddingQueue(args.queue_size, args.embed_dim, device)
+        q_txt = EmbeddingQueue(args.queue_size, args.embed_dim, device)
 
     # ---------- 数据 ----------
     tokenizer = load_tokenizer(  # 本地优先：本地目录 → HF 缓存 → 联网
@@ -424,8 +425,11 @@ def run(args):
             mask = mask.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
                 img_emb, txt_emb = model(images, ids, mask)
-                loss = info_nce_loss_queue(
-                    img_emb, txt_emb, q_img.get(), q_txt.get(), args.temperature)
+                if args.queue_size>0:
+                    loss = info_nce_loss_queue(
+                        img_emb, txt_emb, q_img.get(), q_txt.get(), args.temperature)
+                else:
+                    loss = info_nce_loss(img_emb,txt_emb,args.temperature)
 
             scaled = loss / args.accum
             if scaler.is_enabled():
@@ -448,12 +452,13 @@ def run(args):
                 sched.step()  # 按优化器步计数，和 --accum 配合的唯一正确位置
 
                 opt.zero_grad(set_to_none=True)
-                with torch.no_grad():
-                    for p_mo, p_on in zip(mo_enc.parameters(), model.parameters()):
-                        p_mo.lerp_(p_on.detach(), 1.0-args.momentum_weight)
-                    img_emb_mo, txt_emb_mo = mo_enc(images, ids, mask)
-                    q_img.push(img_emb_mo.float())
-                    q_txt.push(txt_emb_mo.float())
+                if args.queue_size>0:
+                    with torch.no_grad():
+                        for p_mo, p_on in zip(mo_enc.parameters(), model.parameters()):
+                            p_mo.lerp_(p_on.detach(), 1.0-args.momentum_weight)
+                        img_emb_mo, txt_emb_mo = mo_enc(images, ids, mask)
+                        q_img.push(img_emb_mo.float())
+                        q_txt.push(txt_emb_mo.float())
                 if args.log_interval and ((step + 1) // args.accum) % args.log_interval == 0:
                     lr_now = opt.param_groups[0]["lr"]
                     speed = seen / max(1e-9, time.perf_counter() - t0)
