@@ -44,7 +44,7 @@ def find_gallery(ctx, prefix):
         (stem, sig) 或 None。返回最小的那个可用候选，避免切太多
     """
     args = ctx["args"]
-    n = ctx["filenames"]
+    n = len(ctx["filenames"])
     cache_dir = ctx["cache_dir"]
     prefix = f"{prefix}_{args.data}_{args.gallery_split}"
 

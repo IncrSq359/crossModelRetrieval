@@ -89,26 +89,33 @@ def mixed_spec(ctx, model):
 
     grows = sample_query_rows(rows, 0, filenames)   # 图库内图片的全部 caption
     cap_gal, cap_img, cmeta = ensure_gallery(model, ctx, "caps", grows)
-    img_gal, imeta = ensure_gallery(model, ctx, "gallery")
-    print(f"[图库] 图像 {tuple(img_gal.shape)} {imeta['source']}")
     print(f"[图库] caption {tuple(cap_gal.shape)} {cmeta['source']}")
+    # 纯图像查询不必建图像图库（train 集要编码 11.8 万张，没必要）
+    img_dev = None
+    if a.text_ratio > 0:
+        img_gal, imeta = ensure_gallery(model, ctx, "gallery")
+        print(f"[图库] 图像 {tuple(img_gal.shape)} {imeta['source']}")
+        img_dev = img_gal.to(ctx["device"])
 
     pos = {fn: i for i, fn in enumerate(filenames)}
     n_q = min(a.query_size, n)
     qfiles = random.Random(0).sample(filenames, n_q)
     q_img = torch.tensor([pos[fn] for fn in qfiles], dtype=torch.long)
 
-    keep = set(qfiles)
-    qrows = [r for r in rows if r["filename"] in keep]
-    enc = ctx["tokenizer"]([r["caption"] for r in qrows], padding="max_length",
-                           truncation=True, max_length=a.max_len,
-                           return_tensors="pt")
-    text_gt = torch.tensor([pos[r["filename"]] for r in qrows], dtype=torch.long)
-    print(f"[查询] {n_q} 张图片 + {len(qrows)} 条 caption，"
-          f"文本查询目标占比 {a.text_ratio:.0%}")
-
-    img_dev = img_gal.to(ctx["device"])
     cap_dev = cap_gal.to(ctx["device"])
+    keep = set(qfiles)
+    text_ids = text_mask = text_gt = None
+    if a.text_ratio > 0:
+        qrows = [r for r in rows if r["filename"] in keep]
+        enc = ctx["tokenizer"]([r["caption"] for r in qrows], padding="max_length",
+                               truncation=True, max_length=a.max_len,
+                               return_tensors="pt")
+        text_ids, text_mask = enc["input_ids"], enc["attention_mask"]
+        text_gt = torch.tensor([pos[r["filename"]] for r in qrows], dtype=torch.long)
+        print(f"[查询] {n_q} 张图片 + {len(qrows)} 条 caption，"
+              f"文本查询目标占比 {a.text_ratio:.0%}")
+    else:
+        print(f"[查询] {n_q} 张图片（纯图像查询）")
 
     def run(mdl):
         return bench_end_to_end(
@@ -117,7 +124,7 @@ def mixed_spec(ctx, model):
             max_wait_ms=a.max_wait_ms, device=ctx["device"], amp_dtype=ctx["amp"],
             threads=ctx["decode_threads"], workers=ctx["decode_workers"],
             pad_to=ctx["pad_batch"], img_gallery=img_dev,
-            text_ids=enc["input_ids"], text_mask=enc["attention_mask"],
+            text_ids=text_ids, text_mask=text_mask,
             text_gt=text_gt, text_ratio=a.text_ratio)
 
     note = (f"图文混合端到端：泊松到达 {a.qps_target:.0f} QPS，"
