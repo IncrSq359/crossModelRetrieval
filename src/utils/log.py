@@ -77,6 +77,10 @@ def print_report(rows, note=""):
                   f"{r['avg_batch']:>8.1f}{r['p50_ms']:>9.2f}{r['p90_ms']:>9.2f}"
                   f"{r['p99_ms']:>9.2f}{r['p999_ms']:>9.2f}{r['max_ms']:>9.2f}"
                   + "".join(f"{r[k]:>9.4f}" for k in rec))
+        if "text_share" in rows[0]:
+            s = rows[0]
+            print("[混合] 文本 %d 条 / 图像 %d 条（实际占比 %.1f%%）"
+                  % (s["n_text"], s["n_img"], s["text_share"] * 100.0))
         if "seg_wait" in rows[0]:
             s = rows[0]
             segs = [("wait", "取数"), ("cat", "拼接"), ("h2d", "H2D"),

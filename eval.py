@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 
 from src.data import gallery_filenames, read_rows
-from src.infer import build_backend, i2t_spec, quantize, t2i_spec
+from src.infer import build_backend, i2t_spec, mixed_spec, quantize, t2i_spec
 from src.model.model import load_dual_tower
 from src.train import (PROJECT_ROOT, TRAIN_CSV_PATH, TRAIN_IMG_PATH,
                        VAL_COCO_CSV_PATH, VAL_COCO_IMG_PATH,
@@ -37,8 +37,9 @@ def parse_args(argv=None):
     p.add_argument("--gallery-split", choices=["train", "val"], default="val",
                    help="coco 图库用 train2017 还是 val2017")
     p.add_argument("--gallery-limit", type=int, default=0, help="图库图片数，0=全量")
-    p.add_argument("--task", choices=["t2i", "i2t", "both"], default="t2i",
-                   help="t2i=文本查图；i2t=图查文本（含 JPEG 解码开销）")
+    p.add_argument("--task", choices=["t2i", "i2t", "both", "mixed"], default="t2i",
+                   help="t2i=文本查图；i2t=图查文本（含 JPEG 解码开销）；"
+                        "mixed=图文混合端到端（需配合 --qps-target）")
     p.add_argument("--query-size", type=int, default=64,
                    help="查询条数：t2i 是 caption 数，i2t 是图片数")
     p.add_argument("--batch-sizes", default="1,8,32", help="查询批大小，逗号分隔")
@@ -59,6 +60,8 @@ def parse_args(argv=None):
                    help="端到端模拟时长（秒），请求数 = qps-target * duration")
     p.add_argument("--max-wait-ms", type=float, default=20.0,
                    help="端到端模拟的攒批等待上限")
+    p.add_argument("--text-ratio", type=float, default=0.5,
+                   help="mixed 任务里文本查询的占比，0=纯图像查询")
     p.add_argument("--pad-batch", type=int, default=0,
                    help="把每批补齐到这个倍数的固定尺寸；0=关闭")
     p.add_argument("--torch-threads", type=int, default=1,
@@ -153,8 +156,11 @@ def run(args):
     }
 
     # ---------- 查询 ----------
+    if args.task == "mixed" and args.qps_target <= 0:
+        raise SystemExit("--task mixed 用的是端到端口径，必须同时给 --qps-target")
+    specs = {"t2i": t2i_spec, "i2t": i2t_spec, "mixed": mixed_spec}
     for task in (["t2i", "i2t"] if args.task == "both" else [args.task]):
-        spec = (t2i_spec if task == "t2i" else i2t_spec)(ctx, model)
+        spec = specs[task](ctx, model)
         print(f"\n===== {spec['title']} =====")
         found = {}
         for name, mdl in variants:

@@ -76,3 +76,51 @@ def i2t_spec(ctx, model):
             f"攒批上限 {max(ctx['sizes'])} / {a.max_wait_ms:.0f}ms；"
             f"P99 是单请求延迟（到达→结果）" if a.qps_target > 0 else I2T_NOTE)
     return {"title": "I2T 图查文本", "note": note, "run": run}
+
+
+def mixed_spec(ctx, model):
+    """图文混合端到端模拟：同一批里随机混入文本查询与图像查询。
+
+    文本查询查图像图库（T2I），图像查询查 caption 图库（I2T）；
+    两侧的查询都取自同一批图片，保证各自的答案都在对应图库里。
+    """
+    a, rows, filenames = ctx["args"], ctx["rows"], ctx["filenames"]
+    n = len(filenames)
+
+    grows = sample_query_rows(rows, 0, filenames)   # 图库内图片的全部 caption
+    cap_gal, cap_img, cmeta = ensure_gallery(model, ctx, "caps", grows)
+    img_gal, imeta = ensure_gallery(model, ctx, "gallery")
+    print(f"[图库] 图像 {tuple(img_gal.shape)} {imeta['source']}")
+    print(f"[图库] caption {tuple(cap_gal.shape)} {cmeta['source']}")
+
+    pos = {fn: i for i, fn in enumerate(filenames)}
+    n_q = min(a.query_size, n)
+    qfiles = random.Random(0).sample(filenames, n_q)
+    q_img = torch.tensor([pos[fn] for fn in qfiles], dtype=torch.long)
+
+    keep = set(qfiles)
+    qrows = [r for r in rows if r["filename"] in keep]
+    enc = ctx["tokenizer"]([r["caption"] for r in qrows], padding="max_length",
+                           truncation=True, max_length=a.max_len,
+                           return_tensors="pt")
+    text_gt = torch.tensor([pos[r["filename"]] for r in qrows], dtype=torch.long)
+    print(f"[查询] {n_q} 张图片 + {len(qrows)} 条 caption，"
+          f"文本查询目标占比 {a.text_ratio:.0%}")
+
+    img_dev = img_gal.to(ctx["device"])
+    cap_dev = cap_gal.to(ctx["device"])
+
+    def run(mdl):
+        return bench_end_to_end(
+            mdl, cap_dev, qfiles, ctx["images_path"], cap_img, q_img,
+            qps=a.qps_target, duration_s=a.duration, max_batch=max(ctx["sizes"]),
+            max_wait_ms=a.max_wait_ms, device=ctx["device"], amp_dtype=ctx["amp"],
+            threads=ctx["decode_threads"], workers=ctx["decode_workers"],
+            pad_to=ctx["pad_batch"], img_gallery=img_dev,
+            text_ids=enc["input_ids"], text_mask=enc["attention_mask"],
+            text_gt=text_gt, text_ratio=a.text_ratio)
+
+    note = (f"图文混合端到端：泊松到达 {a.qps_target:.0f} QPS，"
+            f"文本占比 {a.text_ratio:.0%}，攒批上限 {max(ctx['sizes'])} / "
+            f"{a.max_wait_ms:.0f}ms；P99 是单请求延迟（到达→结果）")
+    return {"title": "T2I+I2T 混合查询", "note": note, "run": run}

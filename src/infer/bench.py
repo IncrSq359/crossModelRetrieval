@@ -237,11 +237,13 @@ def _serve_batch(model, gallery, root, names, transform, device, amp_dtype, k, t
 def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                      qps=1000.0, duration_s=5.0, max_batch=64, max_wait_ms=20.0,
                      k=10, device=None, amp_dtype=None, threads=4, workers=0, pad_to=0,
-                     seed=0):
+                     seed=0, img_gallery=None, text_ids=None, text_mask=None,
+                     text_gt=None, text_ratio=0.0):
     """开环端到端模拟：泊松到达 + 攒批，统计单请求延迟。
 
+    请求类型按 text_ratio 随机分配：文本查询走 encode_text 查图像图库（T2I），
+    图像查询走 解码 + encode_image 查 caption 图库（I2T）；两者可落在同一批里。
     服务耗时用真实前向测得，虚拟时钟按它推进，所以排队与背压是真的。
-    请求数超过查询图片数时循环复用。
 
     Args:
         qps: 目标到达率（每秒请求数）。
@@ -249,32 +251,57 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         max_batch: 攒批上限。
         max_wait_ms: 攒批等待上限（从这一批第一个请求到达算起）。
         threads: GPU 解码的并发线程数。
+        workers: CPU 解码的子进程数。
+        pad_to: 把两侧子批补齐到这个倍数的固定尺寸；0 表示不补齐。
+        img_gallery: 图像图库 embedding [N_img, d]，T2I 侧图库；None 则只跑 I2T。
+        text_ids: 文本查询 input_ids [Q, L]，在 CPU。
+        text_mask: 文本查询 attention_mask [Q, L]，在 CPU。
+        text_gt: 每条文本查询对应的图像图库行号 [Q]。
+        text_ratio: 文本查询占比，0 表示纯图像查询。
     Returns:
-        [一行统计 dict]，键含 p50/p90/p99/p999_ms、achieved_qps、I2T@k。
+        [一行统计 dict]，键含单请求分位数、achieved_qps、I2T@k、T2I@k。
     """
     root = Path(images_path)
     transform = val_transform()
     n = len(filenames)
     n_req = max(1, int(qps * duration_s))
-    arrivals = np.cumsum(np.random.default_rng(
-        seed).exponential(1.0 / qps, n_req))
+    rng = np.random.default_rng(seed)
+    arrivals = np.cumsum(rng.exponential(1.0 / qps, n_req))
+
+    # 请求类型：True = 文本查询(T2I)，False = 图像查询(I2T)
+    has_text = (img_gallery is not None and text_ids is not None
+                and text_mask is not None and text_gt is not None
+                and text_ids.shape[0] > 0 and text_ratio > 0.0)
+    if has_text:
+        is_text = rng.random(n_req) < min(float(text_ratio), 1.0)
+    else:
+        is_text = np.zeros(n_req, dtype=bool)
+    n_pool = 0 if text_ids is None else int(text_ids.shape[0])
 
     # workers>0：用子进程并行解码并与 GPU 编码重叠，和真实服务一致；
     # workers=0：退回 GPU 同步解码（保守估计）。
+    img_req = np.flatnonzero(~is_text)      # 图像请求按请求顺序消费同一条解码流
     buf, src = None, None
-    if workers > 0:
-        names_cyc = [filenames[q % n] for q in range(n_req)]
+    if workers > 0 and img_req.size > 0:
+        names_cyc = [filenames[int(q) % n] for q in img_req]
         ds = ImageListDataset(names_cyc, images_path, transform)
         src = iter(DataLoader(ds, batch_size=max_batch, shuffle=False,
                               num_workers=workers, pin_memory=True,
                               persistent_workers=True, prefetch_factor=4))
         buf = torch.empty(0)
         for _ in range(2):                    # 填满预取队列；保留下来供首批使用
-            buf = torch.cat([buf, next(src)], 0)
+            try:
+                buf = torch.cat([buf, next(src)], 0)
+            except StopIteration:
+                break
 
     # 预热：让 TRT engine / 分配器进入稳态，不计入统计
     _serve_batch(model, gallery, root, filenames[:min(max_batch, n)], transform,
                  device, amp_dtype, k, threads)
+    if has_text:      # 文本塔也热一次，避免首批吃冷启动
+        w = min(max_batch, n_pool)
+        with autocast_ctx(device, amp_dtype):
+            model.encode_text(text_ids[:w].to(device), text_mask[:w].to(device))
     if pad_to > 1:      # 补齐后的形状单独热一次，避免前几批吃冷启动
         dummy = torch.zeros(pad_to, 3, 224, 224, device=device)
         with torch.no_grad():
@@ -284,10 +311,13 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         del dummy
         _sync(device)
 
-    lats, hits, batches, clock, i = [], {kk: []
-                                         for kk in (1, 5, 10) if kk <= k}, 0, 0.0, 0
+    keys = [kk for kk in (1, 5, 10) if kk <= k]
+    lats, batches, clock, i = [], 0, 0.0, 0
+    hits_i2t = {kk: [] for kk in keys}   # 图像查询：是否命中 caption 所属图片
+    hits_t2i = {kk: [] for kk in keys}   # 文本查询：是否命中 caption 对应的图片
     costs = []      # 每批真实服务耗时，不含批间等到达的空闲
     seg = {kk: [] for kk in ("wait", "cat", "h2d", "pad", "encode", "search")}
+    txt_cursor = 0                       # 文本查询在 caption 池里的游标
     while i < n_req:
         t_start = max(clock, float(arrivals[i]))
         deadline = t_start + max_wait_ms / 1000.0
@@ -299,57 +329,87 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
             t_serve = max(t_start, float(arrivals[j - 1]))
         else:
             t_serve = deadline
-        sel = [q % n for q in range(i, j)]
+
+        sel_img = [q for q in range(i, j) if not is_text[q]]
+        sel_txt = [q for q in range(i, j) if is_text[q]]
+        n_img, n_txt = len(sel_img), len(sel_txt)
+
         _sync(device)
         t0 = time.perf_counter()
-        if buf is not None:                   # 预取路径：按切片取数，通常零拷贝
-            n_need = j - i
-            parts, need = [], n_need
-            while need > 0:
-                if buf.shape[0] == 0:
-                    buf = next(src)
-                m = min(need, buf.shape[0])
-                parts.append(buf[:m])
-                buf = buf[m:]
-                need -= m
-            t1 = time.perf_counter()
-            batch = parts[0] if len(parts) == 1 else torch.cat(parts, 0)
+        batch = None
+        if n_img > 0:
+            if buf is not None:               # 预取路径：按切片取数，通常零拷贝
+                parts, need = [], n_img
+                while need > 0:
+                    if buf.shape[0] == 0:
+                        buf = next(src)
+                    m = min(need, buf.shape[0])
+                    parts.append(buf[:m])
+                    buf = buf[m:]
+                    need -= m
+                t1 = time.perf_counter()
+                batch = parts[0] if len(parts) == 1 else torch.cat(parts, 0)
+            else:                             # 同步解码，数据已在 device 上
+                batch = load_Image_List(
+                    root, [filenames[q % n] for q in sel_img], transform,
+                    device, threads)
+                t1 = time.perf_counter()
             t2 = time.perf_counter()
             batch = batch.to(device, non_blocking=True)
             _sync(device)
-            t3 = time.perf_counter()
-            if pad_to > 1 and n_need % pad_to:   # 补齐到固定批大小，稳住 TRT/topk 的 workspace
-                pad = pad_to - n_need % pad_to
-                idx = torch.arange(n_need + pad, device=device) % n_need
-                batch = batch[idx]
-                _sync(device)
-            t3b = time.perf_counter()
-            with autocast_ctx(device, amp_dtype):
-                q = model.encode_image(batch).float()
-            t4 = time.perf_counter()
-            top = (q @ gallery.T).topk(k, dim=1).indices.cpu()
-            _sync(device)
-            t5 = time.perf_counter()
-            if top.shape[0] > n_need:
-                top = top[:n_need]
-            seg["wait"].append((t1 - t0) * 1000.0)
-            seg["cat"].append((t2 - t1) * 1000.0)
-            seg["h2d"].append((t3 - t2) * 1000.0)
-            seg["pad"].append((t3b - t3) * 1000.0)
-            seg["encode"].append((t4 - t3b) * 1000.0)
-            seg["search"].append((t5 - t4) * 1000.0)
         else:
-            top, _ = _serve_batch(model, gallery, root, [filenames[s] for s in sel],
-                                  transform, device, amp_dtype, k, threads)
+            t1 = t2 = time.perf_counter()
+        t3 = time.perf_counter()
+        if n_img > 0 and pad_to > 1 and n_img % pad_to:
+            pad = pad_to - n_img % pad_to
+            idx = torch.arange(n_img + pad, device=device) % n_img
+            batch = batch[idx]
+            _sync(device)
+        t3b = time.perf_counter()
+
+        q_img_emb = q_txt_emb = None
+        if n_img > 0:
+            with autocast_ctx(device, amp_dtype):
+                q_img_emb = model.encode_image(batch).float()
+        txt_rows = []
+        if n_txt > 0:
+            txt_rows = [(txt_cursor + t) % n_pool for t in range(n_txt)]
+            rows_pad = txt_rows
+            if pad_to > 1 and n_txt % pad_to:   # 文本侧同样补齐，稳住 BERT 引擎形状
+                extra = pad_to - n_txt % pad_to
+                rows_pad = txt_rows + [txt_rows[t % n_txt] for t in range(extra)]
+            ci = text_ids[rows_pad].to(device, non_blocking=True)
+            cm = text_mask[rows_pad].to(device, non_blocking=True)
+            with autocast_ctx(device, amp_dtype):
+                q_txt_emb = model.encode_text(ci, cm).float()
+        t4 = time.perf_counter()
+
+        if n_img > 0:
+            top_i = (q_img_emb @ gallery.T).topk(k, dim=1).indices.cpu()[:n_img]
+            want = q_img[torch.tensor([q % n for q in sel_img])]
+            for kk in hits_i2t:
+                pred = cap_img[top_i[:, :kk]]
+                hits_i2t[kk].append((pred == want[:, None]).any(dim=1))
+        if n_txt > 0:
+            top_t = (q_txt_emb @ img_gallery.T).topk(k, dim=1).indices.cpu()[:n_txt]
+            want = text_gt[torch.tensor(txt_rows)]
+            for kk in hits_t2i:
+                hits_t2i[kk].append((top_t[:, :kk] == want[:, None]).any(dim=1))
+            txt_cursor += n_txt
         _sync(device)
-        cost_ms = (time.perf_counter() - t0) * 1000.0
+        t5 = time.perf_counter()
+
+        seg["wait"].append((t1 - t0) * 1000.0)
+        seg["cat"].append((t2 - t1) * 1000.0)
+        seg["h2d"].append((t3 - t2) * 1000.0)
+        seg["pad"].append((t3b - t3) * 1000.0)
+        seg["encode"].append((t4 - t3b) * 1000.0)
+        seg["search"].append((t5 - t4) * 1000.0)
+
+        cost_ms = (t5 - t0) * 1000.0
         costs.append(cost_ms)
         clock = t_serve + cost_ms / 1000.0
         lats.extend(clock - float(arrivals[q]) for q in range(i, j))
-        want = q_img[torch.tensor(sel)]
-        for kk in hits:
-            pred = cap_img[top[:, :kk]]
-            hits[kk].append((pred == want[:, None]).any(dim=1))
         batches += 1
         i = j
 
@@ -364,8 +424,15 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         "p999_ms": round(float(np.percentile(lat, 99.9)), 2),
         "max_ms": round(float(lat.max()), 2),
     }
-    for kk, parts in hits.items():
-        row[f"I2T@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
+    for tag, store in (("I2T", hits_i2t), ("T2I", hits_t2i)):
+        for kk, parts in store.items():
+            parts = [p for p in parts if p.numel()]
+            if parts:
+                row[f"{tag}@{kk}"] = round(float(torch.cat(parts).float().mean()), 4)
+    if has_text:
+        row["n_text"] = int(is_text.sum())
+        row["n_img"] = int(n_req - is_text.sum())
+        row["text_share"] = round(float(is_text.mean()), 3)
     row["batch_mean_ms"] = round(float(np.mean(costs)), 2) if costs else 0.0
     for kk, v in seg.items():
         if v:

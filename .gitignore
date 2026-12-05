@@ -16,10 +16,11 @@ venv/
 !/data/raw/.gitkeep
 !/data/annotations/.gitkeep
 /data/annotations
-/tool/logs
+/tool
 /docs
 /scratch
 /data/
+/report
 
 # ---- 实验输出（缓存特征、Faiss 索引、评测结果等产物）----
 output/
