@@ -9,30 +9,58 @@ __pycache__/
 .venv/
 venv/
 
-# ---- 数据：Flickr30k 体量很大（压缩包约 4.4GB + 解压图片约 4.4GB），一律不入库 ----
-# /data/raw/ 存放原始下载物（压缩包、官方标注 CSV、解压图片、预训练权重缓存）
-/data/raw/*
-/data/data_store
-!/data/raw/.gitkeep
-!/data/annotations/.gitkeep
-/data/annotations
-/tool
-/docs
-/scratch
-/data/
-/report
+# =============================================================================
+# 数据与权重：不上传
+#   · 数据集体积大（Flickr30k 图片约 4.4GB），且可由 src/data 下的 prepare 脚本重建
+#   · 权重每个 700MB 以上，评测与复现所需的日志已全部入库
+#   · 例外：训练/评估日志必须上传（见下面的 ! 规则与 data/records/）
+# =============================================================================
 
-# ---- 实验输出（缓存特征、Faiss 索引、评测结果等产物）----
+# 原始下载物（压缩包、官方向导、预训练权重缓存）
+/data/raw/*
+!/data/raw/.gitkeep
+
+# 解压后的图片
+/data/flickr30k/
+
+# 标注文件（由 prepare 脚本生成）
+/data/annotations/*
+!/data/annotations/.gitkeep
+
+# 特征缓存与权重缓存：只保留训练日志 .txt
+/data/data_store/*
+!/data/data_store/*.txt
+# 两个小缓存随包提供（合计约 1.8 MB），实验一/二的插图靠它们重绘；
+# 其余 .pth（image_features 92 MB、text_features 458 MB、text_features_v2 912 MB）不上传
+!/data/data_store/convnext_image_features.pth
+!/data/data_store/projection_flickr30k.pth
+
+# data/records/ 不设规则 —— 训练日志（train_*.log）与评估日志（eval*.log）全量入库
+
+# 实验输出（checkpoint、faiss 索引、评测产物）
 output/
+
+# 临时目录（生成的图、预览 PDF 等）
+/scratch/
+
+# C++ 扩展的构建产物
+build/
+
+# 报告预览用的 PDF（由 docx/pptx 临时导出，不入库）
+/report
+/docs
+
+# 早期大文件导出物（已无用，本地保留）
+eval.tar
+
+# ---- 其他实验的课程 PDF（不属于本项目）----
+/*.pdf
 
 # ---- 个人学习笔记（不纳入版本管理）----
 学习笔记.md
 
 # ---- 工作区文件权限的修复记录（含回滚脚本，本地用，不入库）----
 /.dsh-acl-recovery/
-
-# ---- 其他实验的课程 PDF（不属于 exp3）----
-/*.pdf
 
 # ---- 编辑器 / 系统文件 ----
 .vscode/
@@ -41,4 +69,3 @@ output/
 Thumbs.db
 
 node_modules/
-build/

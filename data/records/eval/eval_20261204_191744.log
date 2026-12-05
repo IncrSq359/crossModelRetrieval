@@ -1,0 +1,16 @@
+args:Namespace(data='flickr', gallery_split='train', gallery_limit=0, task='i2t', query_size=1000, query_from='auto', batch_sizes='64', repeats=1, backend='eager', gallery_batch=128, max_len=32, workers=-1, decode='cpu', decode_threads=4, decode_workers=7, qps_target=0.0, duration=5.0, max_wait_ms=20.0, pad_batch=64, torch_threads=1, quantize=False, trt_quant='none', calib_size=256, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+[cfg] data=flickr 图库=train(31014) task=i2t 查询=1000 batches=64 backend=eager trt=y amp=torch.bfloat16 device=cuda
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 9161.29it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] (155070, 512) captions 新建
+[查询] 1000 张图片（取自图库）
+
+===== I2T 图查文本 =====
+
+[origin]
+[note] 查询图片取自图库，召回为自检索；批P* 含 CPU 单线程解码，解码P50 是其中不可并行的部分
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)     解码P50   GPU_P50    I2T@1    I2T@5   I2T@10
+---------------------------------------------------------------------------------------------------------
+    64      744    4722.1      212       13.26       13.31      0.07     13.19   0.1740   0.3520   0.4350

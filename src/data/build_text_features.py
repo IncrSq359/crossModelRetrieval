@@ -1,17 +1,31 @@
 """离线提取 Flickr30k 全部 caption 的 BERT 特征并缓存到磁盘。"""
 
 import os
+import sys
 import time
+from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = "1"
+
+
+def _find_root(start):
+    """向上找到含 src/ 的目录，脚本放在 src/ 或 tool/ 下都能定位到项目根。"""
+    p = Path(start).resolve()
+    while not (p / "src").is_dir() and p.parent != p:
+        p = p.parent
+    return p
+
+
+PROJECT_ROOT = _find_root(Path(__file__).parent)
+sys.path.insert(0, str(PROJECT_ROOT))
 
 import torch
 import csv
 from transformers import BertTokenizer
-from model import load_bert, masked_mean_pool
+from src.model import load_bert, masked_mean_pool
 
-CSV_PATH = "data/annotations/captions_flickr30k.csv"
-SAVE_PATH = "output/features/text_features_v2.pth"
+CSV_PATH = str(PROJECT_ROOT / "data" / "annotations" / "captions_flickr30k.csv")
+SAVE_PATH = str(PROJECT_ROOT / "data" / "data_store" / "text_features_v2.pth")
 MAX_LEN = 32
 BATCH_SIZE = 128
 

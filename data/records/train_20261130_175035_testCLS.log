@@ -1,0 +1,179 @@
+[log] tag=20261130_175035_testCLS 完整输出同时写入 /root/autodl-tmp/crossModelRetrieval/output/dual_tower/train_20261130_175035_testCLS.log
+[args] preset=cloud-long
+[args] {"train_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_train2017.csv", "train_images": "/root/autodl-tmp/crossModelRetrieval/data/COCO2017/train2017", "val_coco_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_val2017.csv", "val_coco_images": "/root/autodl-tmp/crossModelRetrieval/data/COCO2017/val2017", "val_flickr_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_flickr30k.csv", "val_flickr_images": "/root/autodl-tmp/crossModelRetrieval/data/flickr30k/flickr30k-images", "convnext_weights": "/root/autodl-tmp/crossModelRetrieval/data/raw/convnext_tiny_1k_224_ema.pth", "max_len": 32, "epochs": 10, "stage1_epochs": 2, "batch_size": 768, "accum": 1, "temperature": 0.07, "embed_dim": 512, "lr_proj": 0.0015, "lr_enc": 2.5e-05, "proj_lr_scale": 0.3, "weight_decay": 0.05, "warmup_ratio": 0.05, "unfreeze_conv_stages": 2, "unfreeze_bert_layers": 4, "amp": "auto", "workers": 20, "prefetch_factor": 2, "eval_batch_size": 256, "grad_clip": 1.0, "out": "/root/autodl-tmp/crossModelRetrieval/output/dual_tower", "log_file": "", "run_name": "testCLS", "log_interval": 60, "val_every": 1, "save_every": 1, "flickr_gallery": 5000, "score_on": "coco", "eval_coco": true, "eval_flickr": true, "caption_passes": 5, "device": "auto", "seed": 42, "resume": "", "limit_batches": 0, "limit_val": 0, "run_tag": "20261130_175035_testCLS"}
+[env] torch 2.14.1+cu130 cuda 13.0
+[env] device=cuda
+[env] gpu=NVIDIA GeForce RTX 5090 31.4GB sm_120
+[env] /root/autodl-tmp/crossModelRetrieval/output/dual_tower 可用空间 113.8GB
+[data] 权重 / 标注 / 图片都在位
+[env] amp=torch.bfloat16 workers=20 prefetch=2
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7868.64it/s]
+[model] 可训练 0.79M / 总计 137.50M
+[data] 读取并预编码 caption ...
+[data] train 118287 图 / 591753 条 caption
+[data] COCO val    5000 图 / 25014 条 caption
+[data] Flickr30k   31014 图 / 155070 条 caption（仅评估，不参与训练）
+[data] 775 个 batch/epoch（每 batch 768 图，caption 遍历 5 遍），实际每 epoch 775 步
+  ep1 step60/775 loss 5.8272 lr_proj 2.36e-04 1409.9 img/s
+  ep1 step120/775 loss 4.9961 lr_proj 4.69e-04 1919.6 img/s
+  ep1 step180/775 loss 4.5560 lr_proj 7.02e-04 2168.7 img/s
+  ep1 step240/775 loss 4.3074 lr_proj 9.34e-04 2344.0 img/s
+  ep1 step300/775 loss 4.1431 lr_proj 1.17e-03 2461.2 img/s
+  ep1 step360/775 loss 4.0176 lr_proj 1.40e-03 2543.4 img/s
+  ep1 step420/775 loss 3.9303 lr_proj 1.50e-03 2608.8 img/s
+  ep1 step480/775 loss 3.8571 lr_proj 1.50e-03 2656.4 img/s
+  ep1 step540/775 loss 3.8022 lr_proj 1.50e-03 2698.5 img/s
+  ep1 step600/775 loss 3.7566 lr_proj 1.50e-03 2733.6 img/s
+  ep1 step660/775 loss 3.7154 lr_proj 1.49e-03 2761.7 img/s
+  ep1 step720/775 loss 3.6819 lr_proj 1.49e-03 2785.9 img/s
+[epoch 1/10] stage1 loss 3.6527 210.7s peak 7.01GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.1366 I2T@1 0.1796 T2I@5 0.3487 I2T@5 0.4140 T2I@10 0.4831 I2T@10 0.5528 T2I-NDCG@10 0.2890 I2T-NDCG@10 0.1817  score 0.1581
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.0767 I2T@1 0.1140 T2I@5 0.2090 I2T@5 0.2862 T2I@10 0.2963 I2T@10 0.3902 T2I-NDCG@10 0.1722 I2T-NDCG@10 0.1177  score 0.0953  (候选池前 5000 张图)
+  -> 新的 best (0.1581 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep2 step60/775 loss 3.2839 lr_proj 1.49e-03 2092.8 img/s
+  ep2 step120/775 loss 3.2828 lr_proj 1.48e-03 2476.6 img/s
+  ep2 step180/775 loss 3.2689 lr_proj 1.48e-03 2642.4 img/s
+  ep2 step240/775 loss 3.2718 lr_proj 1.47e-03 2738.1 img/s
+  ep2 step300/775 loss 3.2739 lr_proj 1.47e-03 2794.7 img/s
+  ep2 step360/775 loss 3.2677 lr_proj 1.46e-03 2831.6 img/s
+  ep2 step420/775 loss 3.2681 lr_proj 1.46e-03 2860.7 img/s
+  ep2 step480/775 loss 3.2624 lr_proj 1.45e-03 2882.2 img/s
+  ep2 step540/775 loss 3.2623 lr_proj 1.44e-03 2901.4 img/s
+  ep2 step600/775 loss 3.2630 lr_proj 1.43e-03 2917.0 img/s
+  ep2 step660/775 loss 3.2584 lr_proj 1.43e-03 2932.7 img/s
+  ep2 step720/775 loss 3.2586 lr_proj 1.42e-03 2944.5 img/s
+[epoch 2/10] stage1 loss 3.2563 200.0s peak 7.01GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.1415 I2T@1 0.1872 T2I@5 0.3634 I2T@5 0.4376 T2I@10 0.4938 I2T@10 0.5690 T2I-NDCG@10 0.2973 I2T-NDCG@10 0.1913  score 0.1644
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.0852 I2T@1 0.1232 T2I@5 0.2272 I2T@5 0.3038 T2I@10 0.3184 I2T@10 0.4146 T2I-NDCG@10 0.1868 I2T-NDCG@10 0.1259  score 0.1042  (候选池前 5000 张图)
+  -> 新的 best (0.1644 on coco) 已保存 best_20261130_175035_testCLS.pt
+[unfreeze] convnext 25.11M + bert 28.35M，可训练 54.25M
+  ep3 step60/775 loss 3.2140 lr_proj 8.85e-05 1321.0 img/s
+  ep3 step120/775 loss 3.1635 lr_proj 1.76e-04 1510.4 img/s
+  ep3 step180/775 loss 3.1105 lr_proj 2.63e-04 1558.4 img/s
+  ep3 step240/775 loss 3.0786 lr_proj 3.50e-04 1614.1 img/s
+  ep3 step300/775 loss 3.0484 lr_proj 4.37e-04 1649.7 img/s
+  ep3 step360/775 loss 3.0141 lr_proj 4.50e-04 1672.3 img/s
+  ep3 step420/775 loss 2.9880 lr_proj 4.50e-04 1687.6 img/s
+  ep3 step480/775 loss 2.9595 lr_proj 4.49e-04 1698.5 img/s
+  ep3 step540/775 loss 2.9366 lr_proj 4.48e-04 1710.0 img/s
+  ep3 step600/775 loss 2.9161 lr_proj 4.47e-04 1719.0 img/s
+  ep3 step660/775 loss 2.8929 lr_proj 4.46e-04 1725.4 img/s
+  ep3 step720/775 loss 2.8744 lr_proj 4.45e-04 1731.0 img/s
+[epoch 3/10] stage2 loss 2.8567 340.7s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2397 I2T@1 0.3252 T2I@5 0.5135 I2T@5 0.6138 T2I@10 0.6456 I2T@10 0.7420 T2I-NDCG@10 0.4249 I2T-NDCG@10 0.3183  score 0.2825
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.1657 I2T@1 0.2330 T2I@5 0.3728 I2T@5 0.4744 T2I@10 0.4802 I2T@10 0.5908 T2I-NDCG@10 0.3076 I2T-NDCG@10 0.2279  score 0.1994  (候选池前 5000 张图)
+  -> 新的 best (0.2825 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep4 step60/775 loss 2.5921 lr_proj 4.41e-04 1437.4 img/s
+  ep4 step120/775 loss 2.5853 lr_proj 4.39e-04 1594.4 img/s
+  ep4 step180/775 loss 2.5720 lr_proj 4.37e-04 1655.6 img/s
+  ep4 step240/775 loss 2.5655 lr_proj 4.34e-04 1684.7 img/s
+  ep4 step300/775 loss 2.5600 lr_proj 4.32e-04 1704.0 img/s
+  ep4 step360/775 loss 2.5477 lr_proj 4.29e-04 1717.8 img/s
+  ep4 step420/775 loss 2.5434 lr_proj 4.25e-04 1727.5 img/s
+  ep4 step480/775 loss 2.5340 lr_proj 4.22e-04 1736.6 img/s
+  ep4 step540/775 loss 2.5295 lr_proj 4.18e-04 1743.6 img/s
+  ep4 step600/775 loss 2.5239 lr_proj 4.15e-04 1750.1 img/s
+  ep4 step660/775 loss 2.5156 lr_proj 4.11e-04 1754.6 img/s
+  ep4 step720/775 loss 2.5101 lr_proj 4.07e-04 1757.6 img/s
+[epoch 4/10] stage2 loss 2.5041 335.9s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2740 I2T@1 0.3720 T2I@5 0.5628 I2T@5 0.6686 T2I@10 0.6903 I2T@10 0.7874 T2I-NDCG@10 0.4667 I2T-NDCG@10 0.3628  score 0.3230
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.1955 I2T@1 0.2764 T2I@5 0.4168 I2T@5 0.5248 T2I@10 0.5250 I2T@10 0.6426 T2I-NDCG@10 0.3454 I2T-NDCG@10 0.2635  score 0.2360  (候选池前 5000 张图)
+  -> 新的 best (0.3230 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep5 step60/775 loss 2.3971 lr_proj 3.98e-04 1393.3 img/s
+  ep5 step120/775 loss 2.3947 lr_proj 3.93e-04 1564.3 img/s
+  ep5 step180/775 loss 2.3853 lr_proj 3.88e-04 1636.7 img/s
+  ep5 step240/775 loss 2.3815 lr_proj 3.83e-04 1669.0 img/s
+  ep5 step300/775 loss 2.3812 lr_proj 3.78e-04 1688.5 img/s
+  ep5 step360/775 loss 2.3738 lr_proj 3.73e-04 1702.7 img/s
+  ep5 step420/775 loss 2.3731 lr_proj 3.67e-04 1713.4 img/s
+  ep5 step480/775 loss 2.3681 lr_proj 3.62e-04 1720.9 img/s
+  ep5 step540/775 loss 2.3665 lr_proj 3.56e-04 1727.9 img/s
+  ep5 step600/775 loss 2.3628 lr_proj 3.50e-04 1735.1 img/s
+  ep5 step660/775 loss 2.3581 lr_proj 3.44e-04 1739.5 img/s
+  ep5 step720/775 loss 2.3559 lr_proj 3.38e-04 1744.0 img/s
+[epoch 5/10] stage2 loss 2.3523 338.3s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2924 I2T@1 0.3944 T2I@5 0.5864 I2T@5 0.7010 T2I@10 0.7104 I2T@10 0.8162 T2I-NDCG@10 0.4871 I2T-NDCG@10 0.3854  score 0.3434
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2126 I2T@1 0.2962 T2I@5 0.4381 I2T@5 0.5516 T2I@10 0.5466 I2T@10 0.6610 T2I-NDCG@10 0.3650 I2T-NDCG@10 0.2823  score 0.2544  (候选池前 5000 张图)
+  -> 新的 best (0.3434 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep6 step60/775 loss 2.2810 lr_proj 3.26e-04 1376.8 img/s
+  ep6 step120/775 loss 2.2864 lr_proj 3.19e-04 1560.2 img/s
+  ep6 step180/775 loss 2.2753 lr_proj 3.13e-04 1629.8 img/s
+  ep6 step240/775 loss 2.2772 lr_proj 3.06e-04 1667.2 img/s
+  ep6 step300/775 loss 2.2800 lr_proj 2.99e-04 1687.4 img/s
+  ep6 step360/775 loss 2.2747 lr_proj 2.92e-04 1703.0 img/s
+  ep6 step420/775 loss 2.2727 lr_proj 2.85e-04 1716.7 img/s
+  ep6 step480/775 loss 2.2690 lr_proj 2.78e-04 1724.1 img/s
+  ep6 step540/775 loss 2.2685 lr_proj 2.71e-04 1731.3 img/s
+  ep6 step600/775 loss 2.2676 lr_proj 2.64e-04 1737.9 img/s
+  ep6 step660/775 loss 2.2644 lr_proj 2.57e-04 1743.3 img/s
+  ep6 step720/775 loss 2.2640 lr_proj 2.50e-04 1747.7 img/s
+[epoch 6/10] stage2 loss 2.2617 337.5s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.3033 I2T@1 0.4078 T2I@5 0.6001 I2T@5 0.7158 T2I@10 0.7218 I2T@10 0.8230 T2I-NDCG@10 0.4990 I2T-NDCG@10 0.3988  score 0.3555
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2190 I2T@1 0.3064 T2I@5 0.4502 I2T@5 0.5634 T2I@10 0.5594 I2T@10 0.6752 T2I-NDCG@10 0.3752 I2T-NDCG@10 0.2905  score 0.2627  (候选池前 5000 张图)
+  -> 新的 best (0.3555 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep7 step60/775 loss 2.2250 lr_proj 2.36e-04 1406.9 img/s
+  ep7 step120/775 loss 2.2250 lr_proj 2.29e-04 1574.7 img/s
+  ep7 step180/775 loss 2.2128 lr_proj 2.22e-04 1640.8 img/s
+  ep7 step240/775 loss 2.2145 lr_proj 2.15e-04 1675.2 img/s
+  ep7 step300/775 loss 2.2151 lr_proj 2.08e-04 1696.6 img/s
+  ep7 step360/775 loss 2.2112 lr_proj 2.00e-04 1711.6 img/s
+  ep7 step420/775 loss 2.2123 lr_proj 1.93e-04 1722.9 img/s
+  ep7 step480/775 loss 2.2082 lr_proj 1.86e-04 1729.1 img/s
+  ep7 step540/775 loss 2.2074 lr_proj 1.79e-04 1735.9 img/s
+  ep7 step600/775 loss 2.2076 lr_proj 1.72e-04 1740.1 img/s
+  ep7 step660/775 loss 2.2052 lr_proj 1.65e-04 1745.3 img/s
+  ep7 step720/775 loss 2.2046 lr_proj 1.58e-04 1749.2 img/s
+[epoch 7/10] stage2 loss 2.2026 337.3s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.3126 I2T@1 0.4144 T2I@5 0.6081 I2T@5 0.7224 T2I@10 0.7297 I2T@10 0.8318 T2I-NDCG@10 0.5072 I2T-NDCG@10 0.4054  score 0.3635
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2255 I2T@1 0.3108 T2I@5 0.4568 I2T@5 0.5734 T2I@10 0.5653 I2T@10 0.6790 T2I-NDCG@10 0.3815 I2T-NDCG@10 0.2969  score 0.2681  (候选池前 5000 张图)
+  -> 新的 best (0.3635 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep8 step60/775 loss 2.1722 lr_proj 1.45e-04 1371.5 img/s
+  ep8 step120/775 loss 2.1737 lr_proj 1.38e-04 1560.3 img/s
+  ep8 step180/775 loss 2.1669 lr_proj 1.32e-04 1632.4 img/s
+  ep8 step240/775 loss 2.1694 lr_proj 1.25e-04 1673.1 img/s
+  ep8 step300/775 loss 2.1722 lr_proj 1.19e-04 1697.4 img/s
+  ep8 step360/775 loss 2.1691 lr_proj 1.13e-04 1713.1 img/s
+  ep8 step420/775 loss 2.1696 lr_proj 1.06e-04 1724.7 img/s
+  ep8 step480/775 loss 2.1676 lr_proj 1.00e-04 1733.0 img/s
+  ep8 step540/775 loss 2.1674 lr_proj 9.45e-05 1740.5 img/s
+  ep8 step600/775 loss 2.1678 lr_proj 8.87e-05 1746.0 img/s
+  ep8 step660/775 loss 2.1662 lr_proj 8.30e-05 1751.0 img/s
+  ep8 step720/775 loss 2.1662 lr_proj 7.75e-05 1754.7 img/s
+[epoch 8/10] stage2 loss 2.1650 336.4s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.3159 I2T@1 0.4224 T2I@5 0.6133 I2T@5 0.7326 T2I@10 0.7333 I2T@10 0.8366 T2I-NDCG@10 0.5109 I2T-NDCG@10 0.4100  score 0.3692
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2287 I2T@1 0.3200 T2I@5 0.4606 I2T@5 0.5808 T2I@10 0.5706 I2T@10 0.6836 T2I-NDCG@10 0.3855 I2T-NDCG@10 0.3012  score 0.2744  (候选池前 5000 张图)
+  -> 新的 best (0.3692 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep9 step60/775 loss 2.1567 lr_proj 6.74e-05 1388.0 img/s
+  ep9 step120/775 loss 2.1577 lr_proj 6.23e-05 1563.0 img/s
+  ep9 step180/775 loss 2.1476 lr_proj 5.74e-05 1631.1 img/s
+  ep9 step240/775 loss 2.1503 lr_proj 5.27e-05 1670.0 img/s
+  ep9 step300/775 loss 2.1508 lr_proj 4.82e-05 1694.3 img/s
+  ep9 step360/775 loss 2.1473 lr_proj 4.38e-05 1710.0 img/s
+  ep9 step420/775 loss 2.1481 lr_proj 3.96e-05 1721.9 img/s
+  ep9 step480/775 loss 2.1452 lr_proj 3.57e-05 1730.5 img/s
+  ep9 step540/775 loss 2.1464 lr_proj 3.19e-05 1738.1 img/s
+  ep9 step600/775 loss 2.1469 lr_proj 2.83e-05 1744.0 img/s
+  ep9 step660/775 loss 2.1462 lr_proj 2.49e-05 1748.7 img/s
+  ep9 step720/775 loss 2.1465 lr_proj 2.17e-05 1753.1 img/s
+[epoch 9/10] stage2 loss 2.1455 336.5s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.3165 I2T@1 0.4272 T2I@5 0.6138 I2T@5 0.7318 T2I@10 0.7350 I2T@10 0.8358 T2I-NDCG@10 0.5120 I2T-NDCG@10 0.4117  score 0.3719
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2301 I2T@1 0.3196 T2I@5 0.4612 I2T@5 0.5792 T2I@10 0.5732 I2T@10 0.6860 T2I-NDCG@10 0.3873 I2T-NDCG@10 0.3019  score 0.2748  (候选池前 5000 张图)
+  -> 新的 best (0.3719 on coco) 已保存 best_20261130_175035_testCLS.pt
+  ep10 step60/775 loss 2.1310 lr_proj 1.62e-05 1404.5 img/s
+  ep10 step120/775 loss 2.1387 lr_proj 1.36e-05 1572.9 img/s
+  ep10 step180/775 loss 2.1366 lr_proj 1.12e-05 1636.4 img/s
+  ep10 step240/775 loss 2.1384 lr_proj 9.10e-06 1672.3 img/s
+  ep10 step300/775 loss 2.1390 lr_proj 7.18e-06 1693.6 img/s
+  ep10 step360/775 loss 2.1368 lr_proj 5.49e-06 1708.3 img/s
+  ep10 step420/775 loss 2.1372 lr_proj 4.02e-06 1721.6 img/s
+  ep10 step480/775 loss 2.1351 lr_proj 2.78e-06 1731.0 img/s
+  ep10 step540/775 loss 2.1369 lr_proj 1.77e-06 1738.5 img/s
+  ep10 step600/775 loss 2.1376 lr_proj 9.79e-07 1743.5 img/s
+  ep10 step660/775 loss 2.1359 lr_proj 4.23e-07 1748.8 img/s
+  ep10 step720/775 loss 2.1372 lr_proj 9.68e-08 1753.0 img/s
+[epoch 10/10] stage2 loss 2.1363 336.7s peak 24.87GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.3160 I2T@1 0.4276 T2I@5 0.6142 I2T@5 0.7308 T2I@10 0.7354 I2T@10 0.8378 T2I-NDCG@10 0.5119 I2T-NDCG@10 0.4126  score 0.3718
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.2299 I2T@1 0.3170 T2I@5 0.4621 I2T@5 0.5790 T2I@10 0.5734 I2T@10 0.6850 T2I-NDCG@10 0.3873 I2T-NDCG@10 0.3015  score 0.2734  (候选池前 5000 张图)
+[done] best=0.3719 (score_on=coco)
+[done] tag=20261130_175035_testCLS 权重 best_20261130_175035_testCLS.pt / last_20261130_175035_testCLS.pt
+[done] 日志与指标 train_log_20261130_175035_testCLS.jsonl / metrics_20261130_175035_testCLS.csv / config_20261130_175035_testCLS.json，目录 /root/autodl-tmp/crossModelRetrieval/output/dual_tower

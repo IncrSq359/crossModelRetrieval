@@ -1,0 +1,57 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=0, task='mixed', query_size=1000, batch_sizes='64', repeats=1, backend='tensorrt', gallery_batch=128, max_len=32, workers=-1, decode='cpu', decode_threads=4, decode_workers=7, qps_target=1000.0, duration=5.0, max_wait_ms=20.0, text_ratio=0.5, pad_batch=64, torch_threads=1, quantize=False, trt_quant='int8', calib_size=256, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+[cfg] data=coco 图库=val(5000) task=mixed 查询=1000 batches=64 backend=tensorrt amp=torch.bfloat16 device=cuda
+W1205 21:51:56.027000 157484 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1205 21:51:56.052000 157484 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7485.73it/s]
+[transformers] [1mBertModel LOAD REPORT[0m from: /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Key                                        | Status     |  | 
+-------------------------------------------+------------+--+-
+cls.predictions.transform.LayerNorm.weight | UNEXPECTED |  | 
+cls.predictions.transform.dense.weight     | UNEXPECTED |  | 
+cls.predictions.transform.LayerNorm.bias   | UNEXPECTED |  | 
+cls.predictions.transform.dense.bias       | UNEXPECTED |  | 
+cls.seq_relationship.weight                | UNEXPECTED |  | 
+cls.seq_relationship.bias                  | UNEXPECTED |  | 
+cls.predictions.bias                       | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[calib] 256 张校准图，8 个批
+/root/miniconda3/envs/cmr/lib/python3.13/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/root/miniconda3/envs/cmr/lib/python3.13/site-packages/modelopt/torch/__init__.py:54: UserWarning: transformers 5.22.1 is not tested with current version of modelopt and may cause issues. Please install recommended version with `pip install -U nvidia-modelopt[hf]` if working with HF models.
+  _warnings.warn(
+W1205 21:51:59.568000 157484 site-packages/torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1205 21:51:59.569000 157484 site-packages/torch/_library/opaque_object.py:294] register_opaque_type is deprecated, use register_custom_class instead
+W1205 21:51:59.569000 157484 site-packages/torch/_library/opaque_object.py:207] typ='reference' is deprecated, use typ='symbolic' instead
+Inserted 174 quantizers
+Loading extension modelopt_cuda_ext...
+WARNING:torch_tensorrt.dynamo._compiler:Dynamic dimension 's77': Input range [1, 128] vs exported program range [2, 128]. Input.min_shape=1 but the exported program's min is 2 (PyTorch 0/1 specialization -- Dim(min=1) is recorded as min=2). The compiled engine's min will be 2.
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:torch_tensorrt.dynamo._compiler:Dynamic dimension 's31': Input range [1, 128] vs exported program range [2, 128]. Input.min_shape=1 but the exported program's min is 2 (PyTorch 0/1 specialization -- Dim(min=1) is recorded as min=2). The compiled engine's min will be 2.
+WARNING:torch_tensorrt [TensorRT Conversion Context]:WARNING The logger passed into createInferBuilder differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] caption (25014, 512) 新建
+[图库] 图像 (5000, 512) 命中缓存
+[查询] 1000 张图片 + 5006 条 caption，文本查询目标占比 50%
+
+===== T2I+I2T 混合查询 =====
+
+[tensorRT-quant]
+[note] 图文混合端到端：泊松到达 1000 QPS，文本占比 50%，攒批上限 64 / 20ms；P99 是单请求延迟（到达→结果）
+    目标QPS    实际QPS     请求数     平均批      P50      P90      P99    P99.9      max    T2I@1    T2I@5   T2I@10    I2T@1    I2T@5   I2T@10   (ms)
+------------------------------------------------------------------------------------------------------------------------------------------------
+     1000      978    5000    37.9    37.91    53.88   112.30   149.37   150.73   0.3375   0.6533   0.7730   0.4659   0.7427   0.8511
+[混合] 文本 2489 条 / 图像 2511 条（实际占比 49.8%）
+[分解] 中位数：取数 0.0 | 拼接 0.0 | H2D 0.2 | 补齐 0.1 | 编码 1.7 | 检索 14.5   (合计 16.5 ms)
+        P90   ：取数 0.1 | 拼接 1.4 | H2D 1.4 | 补齐 0.1 | 编码 2.3 | 检索 14.6
+        平均每批 19.1 ms = 中位合计的 1.2 倍（>2 说明尾部主导）

@@ -1,0 +1,23 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=1000, task='i2t', query_size=1000, query_from='auto', batch_sizes='1000', repeats=1, backend='auto', gallery_batch=128, max_len=32, workers=-1, decode='gpu', quantize=True, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+Unable to import quantization op. Please install modelopt library (https://github.com/NVIDIA/TensorRT-Model-Optimizer?tab=readme-ov-file#installation) to add support for compiling quantized models
+Unable to import quantize op. Please install modelopt library (https://github.com/NVIDIA/TensorRT-Model-Optimizer?tab=readme-ov-file#installation) to add support for compiling quantized models
+W1204 02:12:22.676000 54884 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1204 02:12:22.702000 54884 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1204 02:12:23.602000 54884 site-packages/torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1204 02:12:23.603000 54884 site-packages/torch/_library/opaque_object.py:294] register_opaque_type is deprecated, use register_custom_class instead
+W1204 02:12:23.603000 54884 site-packages/torch/_library/opaque_object.py:207] typ='reference' is deprecated, use typ='symbolic' instead
+[cfg] data=coco 图库=val(1000) task=i2t 查询=1000 batches=1000 backend=auto trt=y amp=torch.bfloat16 device=cuda
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 8670.60it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] (5003, 512) captions 切片
+[查询] 1000 张图片（取自图库）
+
+===== I2T 图查文本 =====
+
+[int8]
+[note] 查询图片取自图库，召回为自检索；批P* 含 CPU 单线程解码，解码P50 是其中不可并行的部分
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)     解码P50   GPU_P50    I2T@1    I2T@5   I2T@10
+---------------------------------------------------------------------------------------------------------
+  1000     1000     399.0     2506     2506.03     2506.03   2103.08    402.96   0.5960   0.8620   0.9360

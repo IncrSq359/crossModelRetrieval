@@ -1,9 +1,9 @@
 import torch
 import math
-_DEEPEST = 10 ** 6  # 哨兵：表示「排在该塔所有层之后」，实际层号由调用方解析
+_DEEPEST = 10 ** 6 
 
 def _layer_depth(name: str) -> int:
-    """把参数名映射成「从浅到深」的整数序号，用于分层学习率衰减。
+    """把参数名映射成的整数序号，用于分层学习率衰减
 
     BERT:     bert.layers.<i>                -> i
     ConvNeXt: convnext.downsample_layers.<i> -> 2i      （下采样在 stage i 之前）
@@ -27,7 +27,7 @@ def _tower_of(name: str) -> str:
     return "bert" if name.startswith("bert.") else "convnext"
 
 def build_optimizer(model, args, lr_proj):
-    """投影层用 lr_proj；两个编码器按「逐层衰减」给 lr_enc × decay^Δ。
+    """投影层用 lr_proj；两个编码器按「逐层衰减」给 lr_enc。
 
     - 同一批参数绝不能出现在两个 group（PyTorch 会直接 ValueError）
     - 1 维参数（bias / LayerNorm 的 γ、β）一律不做 weight decay
@@ -94,7 +94,7 @@ def build_optimizer(model, args, lr_proj):
     return torch.optim.AdamW(groups, betas=(0.9, 0.999), eps=1e-8)
 
 def make_scheduler(opt, total_steps, warmup_steps):
-    """线性 warmup + cosine 衰减，按优化器步计数。"""
+    """线性 warmup + cosine 衰减"""
     total_steps = max(1, total_steps)
     warmup_steps = max(1, min(warmup_steps, total_steps - 1))
 

@@ -1,0 +1,36 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=0, task='i2t', query_size=1000, query_from='auto', batch_sizes='64', repeats=1, backend='tensorrt', gallery_batch=128, max_len=32, workers=-1, decode='cpu', decode_threads=4, decode_workers=8, quantize=False, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+W1204 04:11:12.460000 63362 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1204 04:11:12.485000 63362 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+/root/miniconda3/envs/cmr/lib/python3.13/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/root/miniconda3/envs/cmr/lib/python3.13/site-packages/modelopt/torch/__init__.py:54: UserWarning: transformers 5.22.1 is not tested with current version of modelopt and may cause issues. Please install recommended version with `pip install -U nvidia-modelopt[hf]` if working with HF models.
+  _warnings.warn(
+W1204 04:11:14.571000 63362 site-packages/torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1204 04:11:14.572000 63362 site-packages/torch/_library/opaque_object.py:294] register_opaque_type is deprecated, use register_custom_class instead
+W1204 04:11:14.572000 63362 site-packages/torch/_library/opaque_object.py:207] typ='reference' is deprecated, use typ='symbolic' instead
+[cfg] data=coco 图库=val(5000) task=i2t 查询=1000 batches=64 backend=tensorrt trt=y amp=torch.bfloat16 device=cuda
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7320.54it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+WARNING:torch_tensorrt.dynamo._compiler:Dynamic dimension 's77': Input range [1, 64] vs exported program range [2, 64]. Input.min_shape=1 but the exported program's min is 2 (PyTorch 0/1 specialization -- Dim(min=1) is recorded as min=2). The compiled engine's min will be 2.
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:torch_tensorrt.dynamo._compiler:Dynamic dimension 's31': Input range [1, 64] vs exported program range [2, 64]. Input.min_shape=1 but the exported program's min is 2 (PyTorch 0/1 specialization -- Dim(min=1) is recorded as min=2). The compiled engine's min will be 2.
+WARNING:torch_tensorrt [TensorRT Conversion Context]:WARNING The logger passed into createInferBuilder differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+WARNING:py.warnings:<string>:6: UserWarning: RuntimeSettings is only honored on TRT-RTX builds; constructing it on regular TensorRT has no effect.
+
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] (25014, 512) captions 命中缓存
+[查询] 1000 张图片（取自图库）
+
+===== I2T 图查文本 =====
+
+[origin]
+[note] 查询图片取自图库，召回为自检索；批P* 含 CPU 单线程解码，解码P50 是其中不可并行的部分
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)     解码P50   GPU_P50    I2T@1    I2T@5   I2T@10
+---------------------------------------------------------------------------------------------------------
+    64     1000     921.0     1086       12.44      770.32      0.07     12.38   0.4760   0.7630   0.8570

@@ -1,4 +1,4 @@
-"""编码器推理后端：eager / torch.compile / TensorRT。
+"""编码器推理后端：eager / TensorRT。
 
 只替换 DualTowerModel 里的 convnext 与 bert 两个塔，对外接口不变。
 TensorRT 需要额外安装 torch-tensorrt；缺失时 auto 回退到 eager

@@ -18,3 +18,10 @@ dependencies:
   # 只有要编译 src/ANN 的 C++ 扩展时才需要；纯训练可以删掉这两行
   - cmake>=3.21
   - ninja
+
+  - pip:
+      # Web 服务（app/）依赖：与训练栈解耦，装不上也不影响训练与评估
+      # app.js 已随仓库提供，起服务不需要 node；改 app.ts 时才需 npm run build
+      - fastapi>=0.115
+      - uvicorn[standard]>=0.30
+      - python-multipart>=0.0.9

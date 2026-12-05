@@ -10,9 +10,17 @@ import torch
 from torch.utils.data import DataLoader
 import time
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+def _find_root(start):
+    """向上找到含 src/ 的目录，脚本放在 src/ 或 tool/ 下都能定位到项目根。"""
+    p = Path(start).resolve()
+    while not (p / "src").is_dir() and p.parent != p:
+        p = p.parent
+    return p
+
+
+PROJECT_ROOT = _find_root(Path(__file__).parent)
 CSV_PATH = PROJECT_ROOT / "data" / "annotations" / "captions_flickr30k.csv"
-IMAGES_DIR = PROJECT_ROOT / "data" / "raw" / "flickr30k" / "flickr30k-images"
+IMAGES_DIR = PROJECT_ROOT / "data" / "flickr30k" / "flickr30k-images"
 
 
 def load_unique_images(csv_path):
@@ -104,8 +112,11 @@ def save_features(features, filenames, splits, out_path):
         out_path)
     
 if __name__=="__main__":
-    from data.preprocess import get_image_transform
-    from model import load_convnext
+    import sys
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+    from src.data.process import get_image_transform
+    from src.model import load_convnext
 
     filenames, splits = load_unique_images(CSV_PATH)
     ds = ImageDataset(filenames, IMAGES_DIR, get_image_transform())
@@ -116,5 +127,5 @@ if __name__=="__main__":
     feats = extract_image_features(model, ds)
     print("特征形状：", feats.shape)
 
-    out_path = PROJECT_ROOT / "output" / "features" / "image_features.pth"
+    out_path = PROJECT_ROOT / "data" / "data_store" / "image_features.pth"
     save_features(feats, filenames, splits, out_path)

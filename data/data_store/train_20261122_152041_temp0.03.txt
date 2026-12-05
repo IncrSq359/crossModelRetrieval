@@ -1,0 +1,50 @@
+===== 超参数 =====
+name: temp0.03
+lr: 0.001
+epochs: 20
+batch_size: 128
+temperature: 0.03
+weight_decay: 0.0
+embed_dim: 256
+hidden_dim: 0
+dropout: 0.0
+base_seed: 42
+save: False
+可训练参数: 393728
+总用时: 9.1s
+
+===== 每个 epoch =====
+epoch 1  loss 3.6271  用时 0.5s
+epoch 2  loss 2.3059  用时 0.4s
+epoch 3  loss 2.0394  用时 0.4s
+epoch 4  loss 1.8959  用时 0.4s
+epoch 5  loss 1.8152  用时 0.5s
+epoch 6  loss 1.7490  用时 0.4s
+epoch 7  loss 1.7086  用时 0.4s
+epoch 8  loss 1.6589  用时 0.4s
+epoch 9  loss 1.6187  用时 0.4s
+epoch 10  loss 1.5996  用时 0.5s
+epoch 11  loss 1.5675  用时 0.4s
+epoch 12  loss 1.5505  用时 0.4s
+epoch 13  loss 1.5190  用时 0.4s
+epoch 14  loss 1.5005  用时 0.4s
+epoch 15  loss 1.4774  用时 0.4s
+epoch 16  loss 1.4586  用时 0.5s
+epoch 17  loss 1.4453  用时 0.5s
+epoch 18  loss 1.4535  用时 0.5s
+epoch 19  loss 1.4208  用时 0.5s
+epoch 20  loss 1.4021  用时 0.5s
+
+===== Recall =====
+val_T2I@1: 0.2091
+val_I2T@1: 0.2909
+val_T2I@5: 0.4700
+val_I2T@5: 0.5809
+val_T2I@10: 0.5966
+val_I2T@10: 0.7041
+train_T2I@1: 0.2712
+train_I2T@1: 0.3708
+train_T2I@5: 0.5963
+train_I2T@5: 0.7130
+train_T2I@10: 0.7312
+train_I2T@10: 0.8185

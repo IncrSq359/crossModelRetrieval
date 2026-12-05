@@ -1,0 +1,180 @@
+===== 超参数 =====
+name: lin-ep150-t0.1
+lr: 0.001
+epochs: 150
+batch_size: 128
+temperature: 0.1
+weight_decay: 0.0
+embed_dim: 256
+hidden_dim: 0
+dropout: 0.0
+base_seed: 42
+save: False
+可训练参数: 393728
+总用时: 73.0s
+
+===== 每个 epoch =====
+epoch 1  loss 2.8774  用时 0.5s
+epoch 2  loss 2.2429  用时 0.5s
+epoch 3  loss 2.0990  用时 0.5s
+epoch 4  loss 2.0121  用时 0.5s
+epoch 5  loss 1.9695  用时 0.5s
+epoch 6  loss 1.9365  用时 0.5s
+epoch 7  loss 1.9168  用时 0.5s
+epoch 8  loss 1.8906  用时 0.5s
+epoch 9  loss 1.8660  用时 0.5s
+epoch 10  loss 1.8592  用时 0.5s
+epoch 11  loss 1.8391  用时 0.4s
+epoch 12  loss 1.8303  用时 0.5s
+epoch 13  loss 1.8215  用时 0.5s
+epoch 14  loss 1.8044  用时 0.5s
+epoch 15  loss 1.7967  用时 0.5s
+epoch 16  loss 1.7909  用时 0.5s
+epoch 17  loss 1.7884  用时 0.5s
+epoch 18  loss 1.7943  用时 0.5s
+epoch 19  loss 1.7747  用时 0.5s
+epoch 20  loss 1.7690  用时 0.5s
+epoch 21  loss 1.7652  用时 0.5s
+epoch 22  loss 1.7678  用时 0.5s
+epoch 23  loss 1.7664  用时 0.5s
+epoch 24  loss 1.7596  用时 0.5s
+epoch 25  loss 1.7519  用时 0.5s
+epoch 26  loss 1.7518  用时 0.5s
+epoch 27  loss 1.7400  用时 0.6s
+epoch 28  loss 1.7372  用时 0.5s
+epoch 29  loss 1.7260  用时 0.5s
+epoch 30  loss 1.7413  用时 0.5s
+epoch 31  loss 1.7383  用时 0.5s
+epoch 32  loss 1.7294  用时 0.5s
+epoch 33  loss 1.7317  用时 0.4s
+epoch 34  loss 1.7290  用时 0.5s
+epoch 35  loss 1.7294  用时 0.5s
+epoch 36  loss 1.7121  用时 0.5s
+epoch 37  loss 1.7187  用时 0.5s
+epoch 38  loss 1.7178  用时 0.5s
+epoch 39  loss 1.7222  用时 0.4s
+epoch 40  loss 1.7132  用时 0.5s
+epoch 41  loss 1.7158  用时 0.5s
+epoch 42  loss 1.7130  用时 0.5s
+epoch 43  loss 1.7159  用时 0.5s
+epoch 44  loss 1.7030  用时 0.5s
+epoch 45  loss 1.7123  用时 0.5s
+epoch 46  loss 1.6957  用时 0.4s
+epoch 47  loss 1.7027  用时 0.5s
+epoch 48  loss 1.6977  用时 0.5s
+epoch 49  loss 1.6975  用时 0.5s
+epoch 50  loss 1.7102  用时 0.5s
+epoch 51  loss 1.6961  用时 0.5s
+epoch 52  loss 1.6919  用时 0.5s
+epoch 53  loss 1.6964  用时 0.5s
+epoch 54  loss 1.6961  用时 0.5s
+epoch 55  loss 1.6888  用时 0.5s
+epoch 56  loss 1.6915  用时 0.5s
+epoch 57  loss 1.6967  用时 0.4s
+epoch 58  loss 1.6877  用时 0.5s
+epoch 59  loss 1.6862  用时 0.5s
+epoch 60  loss 1.6888  用时 0.5s
+epoch 61  loss 1.6874  用时 0.5s
+epoch 62  loss 1.6823  用时 0.5s
+epoch 63  loss 1.6812  用时 0.5s
+epoch 64  loss 1.6801  用时 0.5s
+epoch 65  loss 1.6764  用时 0.5s
+epoch 66  loss 1.6872  用时 0.5s
+epoch 67  loss 1.6738  用时 0.5s
+epoch 68  loss 1.6833  用时 0.5s
+epoch 69  loss 1.6791  用时 0.5s
+epoch 70  loss 1.6790  用时 0.5s
+epoch 71  loss 1.6716  用时 0.5s
+epoch 72  loss 1.6787  用时 0.4s
+epoch 73  loss 1.6749  用时 0.5s
+epoch 74  loss 1.6672  用时 0.5s
+epoch 75  loss 1.6643  用时 0.5s
+epoch 76  loss 1.6711  用时 0.4s
+epoch 77  loss 1.6723  用时 0.4s
+epoch 78  loss 1.6747  用时 0.5s
+epoch 79  loss 1.6613  用时 0.5s
+epoch 80  loss 1.6689  用时 0.5s
+epoch 81  loss 1.6676  用时 0.5s
+epoch 82  loss 1.6663  用时 0.5s
+epoch 83  loss 1.6627  用时 0.4s
+epoch 84  loss 1.6653  用时 0.5s
+epoch 85  loss 1.6677  用时 0.5s
+epoch 86  loss 1.6603  用时 0.5s
+epoch 87  loss 1.6637  用时 0.5s
+epoch 88  loss 1.6584  用时 0.5s
+epoch 89  loss 1.6527  用时 0.5s
+epoch 90  loss 1.6624  用时 0.5s
+epoch 91  loss 1.6594  用时 0.5s
+epoch 92  loss 1.6620  用时 0.5s
+epoch 93  loss 1.6552  用时 0.5s
+epoch 94  loss 1.6622  用时 0.5s
+epoch 95  loss 1.6605  用时 0.5s
+epoch 96  loss 1.6536  用时 0.5s
+epoch 97  loss 1.6646  用时 0.5s
+epoch 98  loss 1.6562  用时 0.5s
+epoch 99  loss 1.6500  用时 0.5s
+epoch 100  loss 1.6558  用时 0.5s
+epoch 101  loss 1.6594  用时 0.5s
+epoch 102  loss 1.6611  用时 0.4s
+epoch 103  loss 1.6413  用时 0.5s
+epoch 104  loss 1.6538  用时 0.4s
+epoch 105  loss 1.6527  用时 0.5s
+epoch 106  loss 1.6532  用时 0.5s
+epoch 107  loss 1.6465  用时 0.4s
+epoch 108  loss 1.6535  用时 0.5s
+epoch 109  loss 1.6506  用时 0.5s
+epoch 110  loss 1.6411  用时 0.5s
+epoch 111  loss 1.6416  用时 0.5s
+epoch 112  loss 1.6537  用时 0.5s
+epoch 113  loss 1.6521  用时 0.5s
+epoch 114  loss 1.6480  用时 0.5s
+epoch 115  loss 1.6471  用时 0.4s
+epoch 116  loss 1.6430  用时 0.4s
+epoch 117  loss 1.6542  用时 0.5s
+epoch 118  loss 1.6466  用时 0.5s
+epoch 119  loss 1.6434  用时 0.5s
+epoch 120  loss 1.6465  用时 0.5s
+epoch 121  loss 1.6488  用时 0.5s
+epoch 122  loss 1.6477  用时 0.4s
+epoch 123  loss 1.6321  用时 0.5s
+epoch 124  loss 1.6475  用时 0.5s
+epoch 125  loss 1.6489  用时 0.5s
+epoch 126  loss 1.6399  用时 0.5s
+epoch 127  loss 1.6370  用时 0.5s
+epoch 128  loss 1.6369  用时 0.5s
+epoch 129  loss 1.6452  用时 0.5s
+epoch 130  loss 1.6400  用时 0.4s
+epoch 131  loss 1.6435  用时 0.5s
+epoch 132  loss 1.6435  用时 0.4s
+epoch 133  loss 1.6402  用时 0.5s
+epoch 134  loss 1.6385  用时 0.5s
+epoch 135  loss 1.6367  用时 0.5s
+epoch 136  loss 1.6375  用时 0.5s
+epoch 137  loss 1.6517  用时 0.5s
+epoch 138  loss 1.6366  用时 0.4s
+epoch 139  loss 1.6361  用时 0.5s
+epoch 140  loss 1.6390  用时 0.5s
+epoch 141  loss 1.6405  用时 0.5s
+epoch 142  loss 1.6437  用时 0.5s
+epoch 143  loss 1.6453  用时 0.5s
+epoch 144  loss 1.6377  用时 0.5s
+epoch 145  loss 1.6373  用时 0.5s
+epoch 146  loss 1.6384  用时 0.5s
+epoch 147  loss 1.6414  用时 0.5s
+epoch 148  loss 1.6363  用时 0.5s
+epoch 149  loss 1.6353  用时 0.5s
+epoch 150  loss 1.6420  用时 0.5s
+
+===== Recall =====
+val_T2I@1: 0.2250
+val_I2T@1: 0.3136
+val_T2I@5: 0.5039
+val_I2T@5: 0.6124
+val_T2I@10: 0.6323
+val_I2T@10: 0.7318
+train_T2I@1: 0.2921
+train_I2T@1: 0.4053
+train_T2I@5: 0.6063
+train_I2T@5: 0.7288
+train_T2I@10: 0.7400
+train_I2T@10: 0.8343

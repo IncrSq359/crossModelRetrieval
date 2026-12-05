@@ -324,7 +324,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         j = i
         while j < n_req and (j - i) < max_batch and arrivals[j] <= deadline:
             j += 1
-        # 攒满 max_batch 立即发车，否则等窗口关闭；服务不可能早于最后一个成员到达
+
         if (j - i) >= max_batch:
             t_serve = max(t_start, float(arrivals[j - 1]))
         else:
@@ -338,7 +338,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         t0 = time.perf_counter()
         batch = None
         if n_img > 0:
-            if buf is not None:               # 预取路径：按切片取数，通常零拷贝
+            if buf is not None:               
                 parts, need = [], n_img
                 while need > 0:
                     if buf.shape[0] == 0:
@@ -349,7 +349,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
                     need -= m
                 t1 = time.perf_counter()
                 batch = parts[0] if len(parts) == 1 else torch.cat(parts, 0)
-            else:                             # 同步解码，数据已在 device 上
+            else:                             
                 batch = load_Image_List(
                     root, [filenames[q % n] for q in sel_img], transform,
                     device, threads)
@@ -375,7 +375,7 @@ def bench_end_to_end(model, gallery, filenames, images_path, cap_img, q_img,
         if n_txt > 0:
             txt_rows = [(txt_cursor + t) % n_pool for t in range(n_txt)]
             rows_pad = txt_rows
-            if pad_to > 1 and n_txt % pad_to:   # 文本侧同样补齐，稳住 BERT 引擎形状
+            if pad_to > 1 and n_txt % pad_to:   
                 extra = pad_to - n_txt % pad_to
                 rows_pad = txt_rows + [txt_rows[t % n_txt] for t in range(extra)]
             ci = text_ids[rows_pad].to(device, non_blocking=True)
