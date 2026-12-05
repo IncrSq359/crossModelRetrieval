@@ -1,0 +1,53 @@
+# 运行时依赖（Linux / 云端）
+#
+#   pip install -r requirements-linux.txt
+#
+# 注意：torch / torchvision 不在这里，必须先按显卡对应的 CUDA 索引导入：
+#   pip install --index-url https://download.pytorch.org/whl/cu130 torch torchvision
+# （RTX 50 系是 sm_120，需要 cu128 或 cu130 的 wheel；详见 scripts/setup_env.sh）
+
+transformers==5.22.1
+# transformers 5.22 要求 huggingface-hub>=1.31,<3
+huggingface-hub>=1.31,<3
+numpy>=2.0
+pillow>=11.0
+tqdm>=4.66
+
+# HNSW 对比实验用；faiss-cpu 提供 cp310-abi3 wheel，py3.13 可直接装。
+# 只是训练投影层/双塔的话可以不装。
+faiss-cpu>=1.15
+
+# 只有要编译 src/ANN 的 C++ 扩展时才需要
+pybind11>=2.13
+
+# ---------------------------------------------------------------------------
+# Web 服务（app/）—— 实验四的演示界面与 HTTP 接口
+# ---------------------------------------------------------------------------
+# 单独列一段：训练/评估完全不需要这三个包，只有要起服务时才装。
+# app.js 由 `npm run build` 从 app.ts 编译，仓库里已带编译产物，起服务不需要 node。
+fastapi>=0.115
+uvicorn[standard]>=0.30
+# /api/search/image 接收 multipart 上传，FastAPI 需要它
+python-multipart>=0.0.9
+
+# ---------------------------------------------------------------------------
+# 压测工具（tool/loadtest.py）
+# ---------------------------------------------------------------------------
+# 注意：云平台导出的快照里是 httpx2 / httpcore2，而代码 import 的是 httpx；
+# 若 `python -c "import httpx"` 报错，装下面这行即可。
+httpx>=0.27
+psutil>=5.9
+
+# ---------------------------------------------------------------------------
+# torchao 刻意不写在这里。
+#
+# 它强绑定 torch 版本：如果让它随 `pip install -r` 一起解析依赖，pip 有可能
+# 把 torch 换成它"认为"匹配的版本，并额外引入 nvidia-nccl-* 之类的包 ——
+# 这会让 $CONDA_PREFIX/lib 出现两份 NCCL，报
+#     undefined symbol: ncclGetPeerDeviceLeInfo
+#
+# 正确顺序（scripts/setup_env.sh 已自动完成）：
+#   1) pip install --index-url https://download.pytorch.org/whl/cu130 torch torchvision
+#   2) pip install --no-cache-dir --no-deps torchao
+#   3) 校验 torch 版本没被第 2 步改掉
+# ---------------------------------------------------------------------------

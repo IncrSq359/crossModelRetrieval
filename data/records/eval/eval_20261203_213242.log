@@ -1,0 +1,33 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=1024, task='t2i', query_size=1000, query_from='auto', batch_sizes='256', repeats=1, backend='auto', gallery_batch=128, max_len=32, quantize=False, compare_quant=True, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+import error when try to import package_name='tensorrt' got error libnvonnxparser.so.11: cannot open shared object file: No such file or directory
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+import error when try to import _TensorRTProxyModule, got error Could not find libnvinfer.so.11
+  Search paths: ['/usr/local/cuda-13.2/lib64', '/usr/lib', '/usr/lib64', '/root/miniconda3/envs/cmr/lib', '/usr/local/cuda/lib64', '/usr/lib/x86_64-linux-gnu']
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+[cfg] data=coco 图库=val(1024) task=t2i 查询=1000 batches=256 backend=auto trt=n amp=torch.bfloat16 device=cuda
+W1203 21:32:45.133000 45954 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1203 21:32:45.161000 45954 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7240.47it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] (1024, 512) 切片
+[查询] 1000 条 caption（取自图库自身）
+
+===== T2I 文本查图 =====
+
+[origin]
+[note] 召回是图库自身的自检索（偏乐观）；批P* 是一整批的端到端耗时，线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)    T2I@1    T2I@5   T2I@10
+-------------------------------------------------------------------------------------
+   256     1000   19127.6       52       13.02       13.79   0.4210   0.7480   0.8460
+
+[int8]
+[note] 召回是图库自身的自检索（偏乐观）；批P* 是一整批的端到端耗时，线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)    T2I@1    T2I@5   T2I@10
+-------------------------------------------------------------------------------------
+   256     1000   12574.6       80       20.37       20.39   0.4250   0.7510   0.8450
+
+[对比] 每请求耗时 us/req，越大越慢
+  batch=256       52 →      80 us  0.66x   QPS 19127.6 → 12574.6
+  (同一进程内两份模型同时驻留，计时可能偏慢；精确对比请用 --quantize 与默认参数各单独跑一次)

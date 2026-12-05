@@ -1,0 +1,15 @@
+# Web 服务（app/，实验四的演示界面）的运行时依赖
+#
+#   pip install -r requirements-app.txt
+#
+# 为什么单独一个文件：
+#   · requirements.txt        是 conda 的 explicit 导出（win-64），不能用 pip 往后追加；
+#   · requirements-linux.txt  面向云平台，已经包含下面三项；
+#   · 本文件与平台无关，Windows 本机与 Linux 云端都能直接用。
+#
+# 训练 / 评估 / 画图 都**不需要**这三个包，只有要起服务时才装。
+
+fastapi>=0.115
+uvicorn[standard]>=0.30
+# /api/search/image 接收 multipart 上传，FastAPI 需要它
+python-multipart>=0.0.9

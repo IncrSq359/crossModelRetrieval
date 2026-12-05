@@ -1,0 +1,13 @@
+args:Namespace(data='flickr', gallery_split='train', gallery_limit=1000, task='t2i', query_size=1024, query_from='auto', batch_sizes='64,128', repeats=1, backend='auto', gallery_batch=128, max_len=32, quantize=False, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+import error when try to import package_name='tensorrt' got error libnvonnxparser.so.11: cannot open shared object file: No such file or directory
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+import error when try to import _TensorRTProxyModule, got error Could not find libnvinfer.so.11
+  Search paths: ['/usr/local/cuda-13.2/lib64', '/usr/lib', '/usr/lib64', '/root/miniconda3/envs/cmr/lib', '/usr/local/cuda/lib64', '/usr/lib/x86_64-linux-gnu']
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+[cfg] data=flickr 图库=train(1000) task=t2i 查询=1024 batches=64,128 backend=auto trt=n amp=torch.bfloat16 device=cuda
+W1203 04:11:36.060000 10362 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1203 04:11:36.087000 10362 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7702.79it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased

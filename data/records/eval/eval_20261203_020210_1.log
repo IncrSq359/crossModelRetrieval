@@ -1,0 +1,8 @@
+args:Namespace(size=1024, batch_size=256, quantize=True, data='flickr', device='cuda', run_name='1', amp='auto', workers=-1)
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+测试数据集:flickr,规模:1024
+W1203 02:02:17.890000 4994 site-packages/torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  48%|####7     | 95/199 [00:00<00:00, 899.35it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 975.38it/s]
+  [origin]time:3.779916973784566  n_images 1024 n_captions 5120 T2I@1 0.2582 I2T@1 0.3906 T2I@5 0.5240 I2T@5 0.6504 T2I@10 0.6406 I2T@10 0.7705 T2I-NDCG@10 0.4349 I2T-NDCG@10 0.3814
+  [quantize]time:2.703061775304377  n_images 1024 n_captions 5120 T2I@1 0.2596 I2T@1 0.3896 T2I@5 0.5244 I2T@5 0.6533 T2I@10 0.6414 I2T@10 0.7725 T2I-NDCG@10 0.4361 I2T-NDCG@10 0.3829

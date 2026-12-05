@@ -1,0 +1,89 @@
+[log] tag=20261205_070208_coco7 完整输出同时写入 /root/autodl-tmp/crossModelRetrieval/output/dual_tower/train_20261205_070208_coco7.log
+[args] preset=cloud-long
+[args] {"train_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_train2017.csv", "train_images": "/root/autodl-tmp/crossModelRetrieval/data/COCO2017/train2017", "val_coco_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_val2017.csv", "val_coco_images": "/root/autodl-tmp/crossModelRetrieval/data/COCO2017/val2017", "val_flickr_csv": "/root/autodl-tmp/crossModelRetrieval/data/annotations/captions_flickr30k.csv", "val_flickr_images": "/root/autodl-tmp/crossModelRetrieval/data/flickr30k/flickr30k-images", "convnext_weights": "/root/autodl-tmp/crossModelRetrieval/data/raw/convnext_tiny_1k_224_ema.pth", "hf_local_dir": "", "max_len": 32, "epochs": 20, "stage1_epochs": 2, "batch_size": 768, "accum": 1, "temperature": 0.07, "embed_dim": 512, "queue_size": 0, "proj_mlp": true, "lr_proj": 0.0015, "lr_enc": 3e-05, "proj_lr_scale": 0.3, "layer_lr_decay": 0.9, "weight_decay": 0.05, "warmup_ratio": 0.05, "momentum_weight": 0.999, "unfreeze_conv_stages": 2, "unfreeze_bert_layers": 5, "amp": "auto", "workers": 20, "prefetch_factor": 2, "eval_batch_size": 256, "grad_clip": 1.0, "out": "/root/autodl-tmp/crossModelRetrieval/output/dual_tower", "log_file": "", "run_name": "coco7", "log_interval": 100, "val_every": 1, "save_every": 1, "flickr_gallery": 5000, "score_on": "coco", "eval_coco": true, "eval_flickr": true, "caption_passes": 5, "device": "auto", "seed": 42, "resume": "", "limit_batches": 0, "limit_val": 0, "run_tag": "20261205_070208_coco7"}
+[env] torch 2.15.0+cu132 cuda 13.2
+[env] device=cuda
+[env] gpu=NVIDIA GeForce RTX 5090 31.4GB sm_120
+[env] /root/autodl-tmp/crossModelRetrieval/output/dual_tower 可用空间 98.5GB
+[data] 权重 / 标注 / 图片都在位
+[env] amp=torch.bfloat16 workers=20 prefetch=2
+W1205 07:02:11.392000 122563 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1205 07:02:11.417000 122563 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7151.26it/s]
+[transformers] [1mBertModel LOAD REPORT[0m from: /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Key                                        | Status     |  | 
+-------------------------------------------+------------+--+-
+cls.predictions.transform.LayerNorm.weight | UNEXPECTED |  | 
+cls.predictions.transform.dense.weight     | UNEXPECTED |  | 
+cls.seq_relationship.weight                | UNEXPECTED |  | 
+cls.seq_relationship.bias                  | UNEXPECTED |  | 
+cls.predictions.bias                       | UNEXPECTED |  | 
+cls.predictions.transform.dense.bias       | UNEXPECTED |  | 
+cls.predictions.transform.LayerNorm.bias   | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[data] 读取并预编码 caption ...
+[data] train 118287 图 / 591753 条 caption
+[data] COCO val    5000 图 / 25014 条 caption
+[data] Flickr30k   31014 图 / 155070 条 caption（仅评估，不参与训练）
+[data] 775 个 batch/epoch（每 batch 768 图，caption 遍历 5 遍），实际每 epoch 775 步
+  ep1 step100/775 loss 5.0591 lr_proj 1.95e-04 1901.7 img/s
+  ep1 step200/775 loss 4.3782 lr_proj 3.89e-04 2309.8 img/s
+  ep1 step300/775 loss 4.0914 lr_proj 5.83e-04 2511.6 img/s
+  ep1 step400/775 loss 3.9215 lr_proj 7.76e-04 2626.3 img/s
+  ep1 step500/775 loss 3.8047 lr_proj 9.70e-04 2694.6 img/s
+  ep1 step600/775 loss 3.7200 lr_proj 1.16e-03 2751.7 img/s
+  ep1 step700/775 loss 3.6471 lr_proj 1.36e-03 2789.5 img/s
+[epoch 1/20] stage1 loss 3.5990 210.0s peak 6.99GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.1215 I2T@1 0.1630 T2I@5 0.3323 I2T@5 0.4070 T2I@10 0.4667 I2T@10 0.5452 T2I-NDCG@10 0.2724 I2T-NDCG@10 0.1746  score 0.1422
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.0665 I2T@1 0.0974 T2I@5 0.1854 I2T@5 0.2464 T2I@10 0.2684 I2T@10 0.3524 T2I-NDCG@10 0.1536 I2T-NDCG@10 0.0997  score 0.0819  (候选池前 5000 张图)
+  -> 新的 best (0.1422 on coco) 已保存 best_20261205_070208_coco7.pt
+  ep2 step100/775 loss 3.0870 lr_proj 1.50e-03 2403.9 img/s
+  ep2 step200/775 loss 3.0522 lr_proj 1.50e-03 2685.4 img/s
+  ep2 step300/775 loss 3.0338 lr_proj 1.50e-03 2794.3 img/s
+  ep2 step400/775 loss 3.0079 lr_proj 1.50e-03 2858.1 img/s
+  ep2 step500/775 loss 2.9871 lr_proj 1.50e-03 2897.6 img/s
+  ep2 step600/775 loss 2.9725 lr_proj 1.49e-03 2923.4 img/s
+  ep2 step700/775 loss 2.9550 lr_proj 1.49e-03 2943.5 img/s
+[epoch 2/20] stage1 loss 2.9434 199.9s peak 6.99GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.1646 I2T@1 0.2228 T2I@5 0.4126 I2T@5 0.4882 T2I@10 0.5505 I2T@10 0.6318 T2I-NDCG@10 0.3366 I2T-NDCG@10 0.2276  score 0.1937
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.0850 I2T@1 0.1294 T2I@5 0.2273 I2T@5 0.3090 T2I@10 0.3178 I2T@10 0.4188 T2I-NDCG@10 0.1863 I2T-NDCG@10 0.1301  score 0.1072  (候选池前 5000 张图)
+  -> 新的 best (0.1937 on coco) 已保存 best_20261205_070208_coco7.pt
+[unfreeze] convnext 25.11M + bert 35.44M，可训练 64.68M
+  ep3 step100/775 loss 2.7484 lr_proj 6.52e-05 1385.2 img/s
+  ep3 step200/775 loss 2.6927 lr_proj 1.30e-04 1517.1 img/s
+  ep3 step300/775 loss 2.6656 lr_proj 1.94e-04 1589.0 img/s
+  ep3 step400/775 loss 2.6394 lr_proj 2.59e-04 1625.6 img/s
+  ep3 step500/775 loss 2.6145 lr_proj 3.23e-04 1650.2 img/s
+  ep3 step600/775 loss 2.5991 lr_proj 3.88e-04 1667.1 img/s
+  ep3 step700/775 loss 2.5804 lr_proj 4.50e-04 1677.8 img/s
+[epoch 3/20] stage2 loss 2.5683 350.7s peak 26.0GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2327 I2T@1 0.3176 T2I@5 0.5151 I2T@5 0.6082 T2I@10 0.6484 I2T@10 0.7382 T2I-NDCG@10 0.4231 I2T-NDCG@10 0.3160  score 0.2752
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.1419 I2T@1 0.2018 T2I@5 0.3330 I2T@5 0.4268 T2I@10 0.4390 I2T@10 0.5418 T2I-NDCG@10 0.2744 I2T-NDCG@10 0.2004  score 0.1718  (候选池前 5000 张图)
+  -> 新的 best (0.2752 on coco) 已保存 best_20261205_070208_coco7.pt
+  ep4 step100/775 loss 2.3914 lr_proj 4.50e-04 1499.5 img/s
+  ep4 step200/775 loss 2.3810 lr_proj 4.50e-04 1608.2 img/s
+  ep4 step300/775 loss 2.3732 lr_proj 4.49e-04 1645.4 img/s
+  ep4 step400/775 loss 2.3609 lr_proj 4.49e-04 1663.6 img/s
+  ep4 step500/775 loss 2.3503 lr_proj 4.48e-04 1678.5 img/s
+  ep4 step600/775 loss 2.3448 lr_proj 4.47e-04 1688.2 img/s
+  ep4 step700/775 loss 2.3351 lr_proj 4.46e-04 1691.7 img/s
+[epoch 4/20] stage2 loss 2.3291 348.4s peak 26.0GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2655 I2T@1 0.3584 T2I@5 0.5616 I2T@5 0.6594 T2I@10 0.6931 I2T@10 0.7780 T2I-NDCG@10 0.4630 I2T-NDCG@10 0.3552  score 0.3119
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.1680 I2T@1 0.2298 T2I@5 0.3756 I2T@5 0.4648 T2I@10 0.4842 I2T@10 0.5830 T2I-NDCG@10 0.3106 I2T-NDCG@10 0.2261  score 0.1989  (候选池前 5000 张图)
+  -> 新的 best (0.3119 on coco) 已保存 best_20261205_070208_coco7.pt
+  ep5 step100/775 loss 2.2009 lr_proj 4.44e-04 1509.3 img/s
+  ep5 step200/775 loss 2.1939 lr_proj 4.43e-04 1611.4 img/s
+  ep5 step300/775 loss 2.1945 lr_proj 4.42e-04 1656.3 img/s
+  ep5 step400/775 loss 2.1889 lr_proj 4.40e-04 1676.3 img/s
+  ep5 step500/775 loss 2.1858 lr_proj 4.39e-04 1687.8 img/s
+  ep5 step600/775 loss 2.1827 lr_proj 4.37e-04 1696.2 img/s
+  ep5 step700/775 loss 2.1777 lr_proj 4.35e-04 1703.0 img/s
+[epoch 5/20] stage2 loss 2.1750 346.1s peak 26.0GB
+  [coco]  n_images 5000 n_captions 25014 T2I@1 0.2853 I2T@1 0.3902 T2I@5 0.5858 I2T@5 0.6934 T2I@10 0.7146 I2T@10 0.7974 T2I-NDCG@10 0.4849 I2T-NDCG@10 0.3793  score 0.3378
+  [flickr]  n_images 5000 n_captions 25000 T2I@1 0.1762 I2T@1 0.2538 T2I@5 0.3923 I2T@5 0.4924 T2I@10 0.5016 I2T@10 0.6052 T2I-NDCG@10 0.3231 I2T-NDCG@10 0.2441  score 0.2150  (候选池前 5000 张图)
+  -> 新的 best (0.3378 on coco) 已保存 best_20261205_070208_coco7.pt
+  ep6 step100/775 loss 2.0823 lr_proj 4.31e-04 1496.3 img/s

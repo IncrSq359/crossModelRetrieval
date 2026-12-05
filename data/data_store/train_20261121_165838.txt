@@ -1,0 +1,30 @@
+===== 超参数 =====
+lr: 0.001
+epochs: 20
+batch_size: 128
+embed_dim: 256
+base_seed: 42
+可训练参数: 393728
+总用时: 9.1s
+
+===== 每个 epoch =====
+epoch 1  loss 2.8674  用时 0.4s
+epoch 2  loss 2.1349  用时 0.6s
+epoch 3  loss 1.9626  用时 0.4s
+epoch 4  loss 1.8595  用时 0.4s
+epoch 5  loss 1.8051  用时 0.4s
+epoch 6  loss 1.7567  用时 0.5s
+epoch 7  loss 1.7325  用时 0.4s
+epoch 8  loss 1.6983  用时 0.5s
+epoch 9  loss 1.6644  用时 0.4s
+epoch 10  loss 1.6506  用时 0.5s
+epoch 11  loss 1.6252  用时 0.5s
+epoch 12  loss 1.6180  用时 0.4s
+epoch 13  loss 1.5977  用时 0.4s
+epoch 14  loss 1.5804  用时 0.4s
+epoch 15  loss 1.5668  用时 0.5s
+epoch 16  loss 1.5585  用时 0.5s
+epoch 17  loss 1.5545  用时 0.4s
+epoch 18  loss 1.5605  用时 0.5s
+epoch 19  loss 1.5364  用时 0.4s
+epoch 20  loss 1.5248  用时 0.5s

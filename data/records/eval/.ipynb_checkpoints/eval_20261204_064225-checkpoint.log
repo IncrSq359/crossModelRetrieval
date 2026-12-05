@@ -1,0 +1,5 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=0, task='i2t', query_size=1000, query_from='auto', batch_sizes='64', repeats=3, backend='tensorrt', gallery_batch=128, max_len=32, workers=-1, decode='cpu', decode_threads=4, decode_workers=8, qps_target=0.0, duration=5.0, max_wait_ms=20.0, quantize=False, trt_quant='int8', calib_size=256, compare_quant=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+[cfg] data=coco 图库=val(5000) task=i2t 查询=1000 batches=64 backend=tensorrt trt=y amp=torch.bfloat16 device=cuda
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 11826.32it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M

@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "tsc app/frontend/app.ts --target es2020"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

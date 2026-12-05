@@ -1,0 +1,26 @@
+args:Namespace(data='flickr', gallery_limit=0, query_size=1024, query_from='val', batch_sizes='64,128', repeats=1, backend='auto', gallery_batch=128, max_len=32, quantize=False, rebuild_cache=False, amp='auto', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+import error when try to import package_name='tensorrt' got error libnvonnxparser.so.11: cannot open shared object file: No such file or directory
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+import error when try to import _TensorRTProxyModule, got error Could not find libnvinfer.so.11
+  Search paths: ['/usr/local/cuda-13.2/lib64', '/usr/lib', '/usr/lib64', '/root/miniconda3/envs/cmr/lib', '/usr/local/cuda/lib64', '/usr/lib/x86_64-linux-gnu']
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+[cfg] data=flickr 图库=31014 查询=1024 batches=64,128 backend=auto trt=n amp=torch.bfloat16 device=cuda
+W1203 03:59:21.949000 9251 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1203 03:59:21.975000 9251 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 7476.75it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[gallery] (31014, 512) 命中缓存 0.0s
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[query] 1024 条 caption
+import error when try to import package_name='tensorrt' got error libnvonnxparser.so.11: cannot open shared object file: No such file or directory
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+import error when try to import _TensorRTProxyModule, got error Could not find libnvinfer.so.11
+  Search paths: ['/usr/local/cuda-13.2/lib64', '/usr/lib', '/usr/lib64', '/root/miniconda3/envs/cmr/lib', '/usr/local/cuda/lib64', '/usr/lib/x86_64-linux-gnu']
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+
+[note] 查询取自图库自身 caption，召回为自检索（偏乐观）；批P* 为一整批的端到端耗时，线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)    T2I@1    T2I@5   T2I@10
+-------------------------------------------------------------------------------------
+    64     1024    7789.2      128        8.05        9.63   0.0381   0.1230   0.1787
+   128     1024   16061.9       62        7.99        8.02   0.0391   0.1250   0.1807

@@ -1,0 +1,40 @@
+===== 超参数 =====
+lr: 0.001
+epochs: 20
+batch_size: 128
+embed_dim: 256
+base_seed: 42
+temperature: 0.07
+optimizer: Adam
+可训练参数: 393728
+总用时: 9.5s
+
+===== 每个 epoch =====
+epoch 1  loss 2.8715  用时 0.6s
+epoch 2  loss 2.1363  用时 0.6s
+epoch 3  loss 1.9642  用时 0.4s
+epoch 4  loss 1.8625  用时 0.5s
+epoch 5  loss 1.8054  用时 0.5s
+epoch 6  loss 1.7581  用时 0.5s
+epoch 7  loss 1.7335  用时 0.4s
+epoch 8  loss 1.6977  用时 0.5s
+epoch 9  loss 1.6646  用时 0.5s
+epoch 10  loss 1.6513  用时 0.4s
+epoch 11  loss 1.6263  用时 0.4s
+epoch 12  loss 1.6178  用时 0.4s
+epoch 13  loss 1.5984  用时 0.5s
+epoch 14  loss 1.5811  用时 0.5s
+epoch 15  loss 1.5680  用时 0.5s
+epoch 16  loss 1.5583  用时 0.4s
+epoch 17  loss 1.5549  用时 0.5s
+epoch 18  loss 1.5612  用时 0.5s
+epoch 19  loss 1.5366  用时 0.5s
+epoch 20  loss 1.5255  用时 0.5s
+
+===== val Recall =====
+T2I@1: 0.2174
+I2T@1: 0.3067
+T2I@5: 0.4826
+I2T@5: 0.6045
+T2I@10: 0.6101
+I2T@10: 0.7150

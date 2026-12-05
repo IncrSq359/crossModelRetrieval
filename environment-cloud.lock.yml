@@ -1,0 +1,202 @@
+# =============================================================================
+# 云平台实际环境的快照（conda env export 导出，仅供对照版本号）
+#
+# 用法：只读参考，不要直接 `conda env create -f` 本文件
+#   · 它包含 prefix 与本机 CUDA 绑定，换机器大概率装不上；
+#   · 它**缺** Web 服务依赖（fastapi / starlette / uvicorn / python-multipart），
+#     也缺压测用的 httpx；
+#   · 正确做法：用仓库根目录的 environment.yml 建环境，再
+#       pip install -r requirements-linux.txt     # 已含 Web 与压测依赖
+#
+# 本文件的价值在于锁版本：torch 2.15.0+cu130、tensorrt 11.4、modelopt 0.48、
+# torchao 0.18、torchcodec 0.17、faiss-cpu 1.16、transformers 5.22.1。
+#
+# 注意：导出里同时存在 conda 的 nccl=2.32.3.1 与 pip 的 nvidia-nccl-cu13=2.30.7，
+# 两份 NCCL 是 `undefined symbol: ncclGetPeerDeviceLeInfo` 的经典诱因；
+# 现在能跑就先不动，重装环境时按 scripts/setup_env.sh 的顺序装可避免。
+# =============================================================================
+
+name: cmr
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - _libgcc_mutex=0.1=main
+  - _openmp_mutex=5.1=52_gnu
+  - blas=1.0=openblas
+  - bzip2=1.0.8=hda65f42_10
+  - c-ares=1.34.9=hebe6cf0_0
+  - ca-certificates=2026.11.20=hbd8a1cb_0
+  - cmake=4.5.1=h35f8eb4_1
+  - cuda-bindings=13.4.4=py313h973aee8_0
+  - cuda-crt-tools=13.5.37=h06a4308_0
+  - cuda-cudart=13.5.37=h7354ed3_0
+  - cuda-cudart_linux-64=13.5.37=hfb20e49_0
+  - cuda-cuobjdump=13.5.37=h80a0ff4_0
+  - cuda-cupti=13.5.25=h7354ed3_0
+  - cuda-nvcc-tools=13.5.37=h7354ed3_0
+  - cuda-nvdisasm=13.5.37=h80a0ff4_0
+  - cuda-nvrtc=13.5.37=h7354ed3_0
+  - cuda-nvtx=13.5.25=h7354ed3_0
+  - cuda-nvvm-impl=13.5.37=h47b2149_0
+  - cuda-nvvm-tools=13.5.37=h47b2149_0
+  - cuda-version=13.5=hcae35b8_3
+  - cudnn=9.26.0.51=h1e07607_0
+  - ffmpeg=4.2.2=h20bf706_0
+  - fmt=12.1.0=h44f220b_0
+  - freetype=2.14.3=h93b6a7b_0
+  - fsspec=2026.9.0=py313h6fa48dc_0
+  - gmp=6.3.0=haace2f4_1
+  - gmpy2=2.3.1=py313h1cd8627_0
+  - gnutls=3.6.15=he1e5248_0
+  - icu=79.1=py314hb486520_0
+  - jinja2=3.1.6=py313h06a4308_1
+  - keyutils=1.6.3=h7cc23a3_1
+  - krb5=1.22.2=hbc21106_2
+  - lame=3.100=hbd0596d_2
+  - ld_impl_linux-64=2.46.1=bootstrap_ha15bf96_3
+  - libabseil=20260526.0=cxx17_h459b208_1
+  - libcublas=13.10.0.20=h7354ed3_0
+  - libcudnn=9.26.0.51=hf70a856_0
+  - libcudnn-dev=9.26.0.51=h1e07607_0
+  - libcufft=12.5.0.14=h7354ed3_0
+  - libcufile=1.20.0.107=h0305803_0
+  - libcurand=10.4.5.25=h7354ed3_0
+  - libcurl=8.23.0=h4c5f8ca_1
+  - libcusolver=12.4.1.2=h393e864_0
+  - libcusparse=12.9.4.2=h393e864_0
+  - libedit=3.1.20260512=pl5321h373387f_0
+  - libev=4.33=h280c20c_3
+  - libexpat=2.11.0=hd2095e1_0
+  - libffi=3.7.0=h81df57d_1
+  - libgcc=15.2.0=h69a1729_8
+  - libgcc-ng=15.2.0=h166f726_8
+  - libgfortran=15.2.0=h166f726_7
+  - libgfortran5=15.2.0=hc633d37_7
+  - libgomp=15.2.0=h4751f2c_8
+  - libidn2=2.3.4=h5eee18b_0
+  - liblzma=5.8.3=hb03c661_1
+  - libmpdec=4.0.0=hb03c661_2
+  - libnghttp2=1.71.0=hc5e5977_0
+  - libnl=3.11.0=hb25bd0a_0
+  - libnvfatbin=13.5.37=h7354ed3_0
+  - libnvjitlink=13.5.37=h7354ed3_0
+  - libopenblas=0.3.34=hf7dbefb_0
+  - libopus=1.6.1=h9f10d21_1
+  - libpng=1.6.56=h22898a0_0
+  - libprotobuf=7.35.1=h8a8b077_1
+  - libpsl=0.23.1=h7fe8442_2
+  - libpython=3.13.18=hd51c5da_101_cp313
+  - libsqlite=3.54.1=hf739112_1
+  - libssh2=1.11.1=h6154650_1
+  - libstdcxx=15.2.0=h39759b7_8
+  - libstdcxx-ng=15.2.0=hc03a8fd_8
+  - libtasn1=4.21.0=h27ab2c4_0
+  - libtorch=2.15.0=gpu_cuda130_h4f6288b_200
+  - libunistring=0.9.10=h27cfd23_0
+  - libuuid=2.42.4=hcfc3c73_1
+  - libuv=1.52.1=h280c20c_1
+  - libvpx=1.7.0=h439df22_0
+  - libzlib=1.3.2=h25fd6f3_3
+  - magma=2.10.0=h1391c4b_2
+  - markupsafe=3.0.3=py313h47b2149_0
+  - mpc=1.3.1=h5eee18b_0
+  - mpfr=4.2.1=hcba2a6a_1
+  - mpmath=1.3.0=py313h06a4308_0
+  - nccl=2.32.3.1=hf5df2fa_0
+  - ncurses=6.6=hdb14827_1
+  - nettle=3.7.3=hbbd107a_1
+  - networkx=3.7=py313h06a4308_0
+  - nomkl=3.0=0
+  - numpy=2.5.4=py313ha0ec031_0
+  - numpy-base=2.5.4=py313h5cadfd5_0
+  - openh264=2.1.1=h4ff587b_0
+  - openssl=3.6.5=h781a0a9_0
+  - optree=0.19.1=py313h24d9097_0
+  - packaging=26.4=pyhc364b38_0
+  - pip=26.2.2=pyh145f28c_2
+  - pybind11-abi=11=hd3eb1b0_1
+  - python=3.13.18=hf47f18c_101_cp313
+  - python_abi=3.13=9_cp313
+  - pytorch=2.15.0=gpu_cuda130_py313h7a37487_200
+  - rdma-core=65.0=heabd6c6_0
+  - readline=8.3=hd6e31c0_1
+  - rhash=1.4.6=hb03c661_2
+  - setuptools=84.2.1=pyhe730653_0
+  - sleef=3.9.0=no_openmp_h0bf82d1_3
+  - sympy=1.14.0=py313h06a4308_1
+  - tk=8.6.13=noxft_h1df4ec4_4
+  - torchao=0.18.0=cuda130_py313h9a75b02_102
+  - triton=3.9.0=cuda134py313hdcf39a6_2
+  - typing-extensions=4.16.0=py313h06a4308_0
+  - typing_extensions=4.16.0=py313h06a4308_0
+  - tzdata=2026e=h5d301ff_0
+  - wheel=0.48.0=pyhd8ed1ab_0
+  - x264=1!157.20191217=h7b6447c_0
+  - zlib=1.3.2=h25fd6f3_3
+  - zstd=1.6.0=h5c3369b_0
+  - pip:
+      - annotated-doc==0.0.7
+      - annotated-types==0.8.0
+      - anyio==4.16.0
+      - click==8.5.1
+      - cuda-pathfinder==1.8.4
+      - cuda-toolkit==13.2.2
+      - dllist==2.0.0
+      - faiss-cpu==1.16.0
+      - filelock==4.2.4
+      - h11==0.16.0
+      - hf-xet==1.8.0
+      - httpcore2==2.16.2
+      - httpx2==2.16.2
+      - huggingface-hub==2.5.0
+      - idna==3.20
+      - markdown-it-py==4.3.0
+      - mdurl==0.1.2
+      - ninja==1.13.2
+      - nvidia-cublas==13.4.1.3
+      - nvidia-cuda-cccl==13.3.5.0.6
+      - nvidia-cuda-cupti==13.2.86
+      - nvidia-cuda-nvrtc==13.2.86
+      - nvidia-cuda-runtime==13.2.86
+      - nvidia-cudnn-cu13==9.26.0.51
+      - nvidia-cufft==12.2.0.57
+      - nvidia-cufile==1.17.1.22
+      - nvidia-curand==10.4.0.35
+      - nvidia-cusolver==12.2.0.11
+      - nvidia-cusparse==12.7.10.12
+      - nvidia-cusparselt-cu13==0.8.1
+      - nvidia-ml-py==13.615.71
+      - nvidia-modelopt==0.48.0
+      - nvidia-nccl-cu13==2.30.7
+      - nvidia-nvjitlink==13.4.92
+      - nvidia-nvshmem-cu13==3.7.2
+      - nvidia-nvtx==13.2.86
+      - omegaconf==2.4.0
+      - pillow==13.0.0
+      - psutil==7.2.2
+      - pulp==3.3.2
+      - pybind11==3.1.0
+      - pydantic==2.14.4
+      - pydantic-core==2.50.5
+      - pygments==2.21.0
+      - pyyaml==6.0.4
+      - regex==2026.11.25
+      - rich==15.0.0
+      - safetensors==0.8.0
+      - scipy==1.18.1
+      - shellingham==1.5.4
+      - tensorrt==11.4.0.106
+      - tensorrt-cu13==11.4.0.106
+      - tensorrt-cu13-bindings==11.4.0.106
+      - tensorrt-cu13-libs==11.4.0.106
+      - tokenizers==0.23.3
+      - torch-tensorrt==2.15.0
+      - torchcodec==0.17.0
+      - torchvision==0.29.1+cu130
+      - tqdm==4.70.1
+      - transformers==5.22.1
+      - truststore==0.10.5
+      - typer==0.29.3
+      - typing-inspection==0.4.5
+prefix: /root/miniconda3/envs/cmr

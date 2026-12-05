@@ -1,0 +1,70 @@
+===== 超参数 =====
+name: epochs40
+lr: 0.001
+epochs: 40
+batch_size: 128
+temperature: 0.07
+weight_decay: 0.0
+embed_dim: 256
+hidden_dim: 0
+dropout: 0.0
+base_seed: 42
+save: False
+可训练参数: 393728
+总用时: 18.7s
+
+===== 每个 epoch =====
+epoch 1  loss 2.8715  用时 0.5s
+epoch 2  loss 2.1363  用时 0.5s
+epoch 3  loss 1.9642  用时 0.4s
+epoch 4  loss 1.8625  用时 0.4s
+epoch 5  loss 1.8054  用时 0.5s
+epoch 6  loss 1.7581  用时 0.5s
+epoch 7  loss 1.7335  用时 0.5s
+epoch 8  loss 1.6977  用时 0.5s
+epoch 9  loss 1.6646  用时 0.5s
+epoch 10  loss 1.6513  用时 0.5s
+epoch 11  loss 1.6263  用时 0.4s
+epoch 12  loss 1.6178  用时 0.5s
+epoch 13  loss 1.5984  用时 0.4s
+epoch 14  loss 1.5811  用时 0.4s
+epoch 15  loss 1.5680  用时 0.5s
+epoch 16  loss 1.5583  用时 0.4s
+epoch 17  loss 1.5549  用时 0.5s
+epoch 18  loss 1.5612  用时 0.5s
+epoch 19  loss 1.5366  用时 0.5s
+epoch 20  loss 1.5255  用时 0.4s
+epoch 21  loss 1.5217  用时 0.4s
+epoch 22  loss 1.5257  用时 0.5s
+epoch 23  loss 1.5166  用时 0.4s
+epoch 24  loss 1.5124  用时 0.5s
+epoch 25  loss 1.5001  用时 0.5s
+epoch 26  loss 1.4989  用时 0.5s
+epoch 27  loss 1.4858  用时 0.4s
+epoch 28  loss 1.4785  用时 0.4s
+epoch 29  loss 1.4661  用时 0.5s
+epoch 30  loss 1.4799  用时 0.5s
+epoch 31  loss 1.4758  用时 0.5s
+epoch 32  loss 1.4658  用时 0.5s
+epoch 33  loss 1.4681  用时 0.5s
+epoch 34  loss 1.4630  用时 0.5s
+epoch 35  loss 1.4632  用时 0.5s
+epoch 36  loss 1.4438  用时 0.5s
+epoch 37  loss 1.4493  用时 0.5s
+epoch 38  loss 1.4467  用时 0.5s
+epoch 39  loss 1.4506  用时 0.4s
+epoch 40  loss 1.4397  用时 0.4s
+
+===== Recall =====
+val_T2I@1: 0.2229
+val_I2T@1: 0.3323
+val_T2I@5: 0.4998
+val_I2T@5: 0.6164
+val_T2I@10: 0.6280
+val_I2T@10: 0.7446
+train_T2I@1: 0.3022
+train_I2T@1: 0.3876
+train_T2I@5: 0.6156
+train_I2T@5: 0.7367
+train_T2I@10: 0.7493
+train_I2T@10: 0.8343

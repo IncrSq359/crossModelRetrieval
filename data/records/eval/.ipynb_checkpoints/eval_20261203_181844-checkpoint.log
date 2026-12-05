@@ -1,0 +1,23 @@
+args:Namespace(data='coco', gallery_split='val', gallery_limit=0, task='t2i', query_size=5000, query_from='auto', batch_sizes='256', repeats=1, backend='auto', gallery_batch=128, max_len=32, quantize=False, compare_quant=False, rebuild_cache=True, amp='none', device='cuda', out_dir='/root/autodl-tmp/crossModelRetrieval/output', run_name='')
+import error when try to import package_name='tensorrt' got error libnvonnxparser.so.11: cannot open shared object file: No such file or directory
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+import error when try to import _TensorRTProxyModule, got error Could not find libnvinfer.so.11
+  Search paths: ['/usr/local/cuda-13.2/lib64', '/usr/lib', '/usr/lib64', '/root/miniconda3/envs/cmr/lib', '/usr/local/cuda/lib64', '/usr/lib/x86_64-linux-gnu']
+make sure tensorrt lib is in the LD_LIBRARY_PATH: /root/miniconda3/envs/cmr/lib:/usr/local/cuda/lib64
+[cfg] data=coco 图库=val(5000) task=t2i 查询=5000 batches=256 backend=auto trt=n amp=None device=cuda
+W1203 18:18:47.089000 36178 site-packages/torch/utils/_pytree.py:646] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1203 18:18:47.116000 36178 site-packages/torch/utils/_pytree.py:646] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[hf] bert-base-uncased 权重 <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 8989.70it/s]
+[model] embed_dim=512 proj=Linear 参数=137.9M
+[hf] tokenizer <- 本地目录 /root/autodl-tmp/crossModelRetrieval/data/raw/bert-base-uncased
+[图库] (5000, 512) 新建
+[查询] 5000 条 caption（取自图库自身）
+
+===== T2I 文本查图 =====
+
+[origin]
+[note] 召回是图库自身的自检索（偏乐观）；批P* 是一整批的端到端耗时，线上单请求 P99 ≈ 批P99 + 攒批等待(批大小/QPS)
+ batch  queries       QPS   us/req    批P50(ms)    批P99(ms)    T2I@1    T2I@5   T2I@10
+-------------------------------------------------------------------------------------
+   256     5000    6452.0      155       39.40       39.62   0.2330   0.4988   0.6154

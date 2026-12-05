@@ -1,0 +1,49 @@
+===== 超参数 =====
+name: lr3e-3
+lr: 0.003
+epochs: 20
+batch_size: 128
+temperature: 0.07
+weight_decay: 0.0
+embed_dim: 256
+hidden_dim: 0
+base_seed: 42
+save: False
+可训练参数: 393728
+总用时: 9.1s
+
+===== 每个 epoch =====
+epoch 1  loss 3.1524  用时 0.5s
+epoch 2  loss 2.1912  用时 0.6s
+epoch 3  loss 2.0034  用时 0.5s
+epoch 4  loss 1.8950  用时 0.5s
+epoch 5  loss 1.8344  用时 0.5s
+epoch 6  loss 1.7837  用时 0.4s
+epoch 7  loss 1.7598  用时 0.4s
+epoch 8  loss 1.7213  用时 0.4s
+epoch 9  loss 1.6868  用时 0.4s
+epoch 10  loss 1.6724  用时 0.4s
+epoch 11  loss 1.6464  用时 0.4s
+epoch 12  loss 1.6372  用时 0.4s
+epoch 13  loss 1.6176  用时 0.5s
+epoch 14  loss 1.5989  用时 0.4s
+epoch 15  loss 1.5851  用时 0.4s
+epoch 16  loss 1.5758  用时 0.5s
+epoch 17  loss 1.5721  用时 0.5s
+epoch 18  loss 1.5778  用时 0.4s
+epoch 19  loss 1.5531  用时 0.4s
+epoch 20  loss 1.5411  用时 0.5s
+
+===== Recall =====
+val_T2I@1: 0.2152
+val_I2T@1: 0.3018
+val_T2I@5: 0.4793
+val_I2T@5: 0.5996
+val_T2I@10: 0.6071
+val_I2T@10: 0.7130
+train_T2I@1: 0.2643
+train_I2T@1: 0.3748
+train_T2I@5: 0.5807
+train_I2T@5: 0.6874
+train_T2I@10: 0.7091
+train_I2T@10: 0.8107
