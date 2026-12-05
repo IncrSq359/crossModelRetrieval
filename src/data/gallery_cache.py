@@ -119,9 +119,13 @@ def ensure_gallery(model, ctx, prefix,grows=None):
     n = len(ctx["filenames"])
     stem = ctx["cache_dir"] / f"{prefix}_{args.data}_{args.gallery_split}_{n}"
     if not rebuild:
-        best = find_gallery(ctx, prefix)  # count, stem , sig
-    if not rebuild and best is not None:
-        return (load_img_prefix if prefix == "gallery" else load_caption_prefix)(best[1], best[2], n)
+        # find_gallery 返回 (stem, sig) 二元组；返回 None 表示没有可用缓存
+        best = find_gallery(ctx, prefix)
+        if best is not None:
+            loaded = (load_img_prefix if prefix == "gallery"
+                      else load_caption_prefix)(best[0], best[1], n)
+            if loaded is not None:      # 缓存文件缺失或过期时退回重建
+                return loaded
     if prefix == "gallery":
         emb, meta = build_gallery (model, filenames, images_path, stem, batch_size,
                                 device, amp_dtype, workers)
